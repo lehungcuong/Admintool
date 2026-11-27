@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import Student from '../models/Student.js';
 import User from '../models/User.js';
-import { requireStaff } from '../middleware/auth.js';
+import { requireStudentManagers } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -35,7 +35,7 @@ function generateUsername(name, existingUsernames) {
 }
 
 function toObj(item) {
-  const obj = item.toObject();
+  const obj = item.toObject({ flattenMaps: true });
   obj.id = obj._id.toString();
   delete obj._id;
   delete obj.__v;
@@ -66,7 +66,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST create student + auto-create account
-router.post('/', requireStaff, async (req, res) => {
+router.post('/', requireStudentManagers, async (req, res) => {
   try {
     const student = await Student.create(req.body);
     const obj = toObj(student);
@@ -87,7 +87,7 @@ router.post('/', requireStaff, async (req, res) => {
 });
 
 // POST bulk create students + accounts
-router.post('/bulk', requireStaff, async (req, res) => {
+router.post('/bulk', requireStudentManagers, async (req, res) => {
   try {
     const students = await Student.insertMany(req.body);
     const allUsers = await User.find({}, 'username');
@@ -114,7 +114,10 @@ router.post('/bulk', requireStaff, async (req, res) => {
 });
 
 // PUT update
-router.put('/:id', async (req, res) => {
+router.put('/:id', (req, res, next) => {
+  if (req.user.role === 'student') return next();
+  return requireStudentManagers(req, res, next);
+}, async (req, res) => {
   let update = req.body;
   if (req.user.role === 'student') {
     if (req.user.studentId !== req.params.id) {
@@ -141,7 +144,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // DELETE + xóa account
-router.delete('/:id', requireStaff, async (req, res) => {
+router.delete('/:id', requireStudentManagers, async (req, res) => {
   try {
     const item = await Student.findByIdAndDelete(req.params.id);
     if (!item) return res.status(404).json({ error: 'Không tìm thấy' });

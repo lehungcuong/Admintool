@@ -382,6 +382,103 @@ tr:hover td {
   background: var(--bg-card-hover);
 }
 
+.student-detail-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.student-detail-trigger span:last-child {
+  text-decoration: underline dashed var(--text-muted);
+  text-underline-offset: 3px;
+}
+
+.student-due-row,
+.student-due-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.student-due-row {
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.student-due-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.payment-status {
+  width: fit-content;
+  white-space: nowrap;
+}
+
+.payment-status-paid { background: rgb(34 197 94 / 0.15); color: var(--accent-green); }
+.payment-status-partial { background: var(--brand-soft); color: var(--accent-amber); }
+.payment-status-unpaid { background: rgb(239 68 68 / 0.12); color: var(--accent-red); }
+.payment-status-pending { color: var(--text-muted); font-size: 0.75rem; }
+
+dialog.action-confirmation {
+  width: min(480px, calc(100% - 24px));
+  margin: auto;
+  color: var(--text-primary);
+}
+
+.action-confirmation::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+}
+
+.action-confirmation button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.student-list-mobile,
+.schedule-days-mobile {
+  display: none;
+}
+
+.tuition-payment-row,
+.tuition-payment-person,
+.tuition-payment-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tuition-payment-row,
+.tuition-payment-controls {
+  flex-wrap: wrap;
+}
+
+.tuition-payment-row {
+  justify-content: space-between;
+}
+
+.tuition-payment-person {
+  flex: 1 1 230px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tuition-payment-controls .btn {
+  justify-content: center;
+  min-height: 36px;
+}
+
 /* Badges */
 .badge {
   display: inline-flex;
@@ -706,6 +803,27 @@ tr:hover td {
 .schedule-item.flyers { border-left-color: var(--level-flyers); background: rgba(251, 191, 36, 0.1); }
 .schedule-item.ket { border-left-color: var(--level-ket); background: rgba(167, 139, 250, 0.1); }
 
+.schedule-slot,
+.schedule-slot-room,
+.schedule-slot-actions {
+  display: flex;
+  align-items: center;
+}
+
+.schedule-slot {
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.schedule-slot-info { flex: 1; min-width: 0; }
+.schedule-slot-name { font-weight: 700; }
+.schedule-slot-room { gap: 4px; color: var(--text-secondary); }
+.schedule-slot-actions { gap: 2px; margin-left: auto; }
+.schedule-slot-actions .btn-icon { width: 25px; height: 25px; }
+.schedule-delete { color: var(--accent-red); }
+.schedule-week-hint { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
+
 /* Chart container */
 .chart-container {
   background: var(--bg-card);
@@ -758,6 +876,107 @@ tr:hover td {
     width: 100%;
     padding: 20px;
   }
+
+  .student-table-desktop,
+  .schedule-week-desktop,
+  .schedule-week-hint {
+    display: none;
+  }
+
+  .student-list-mobile,
+  .schedule-days-mobile {
+    display: grid;
+    gap: 10px;
+  }
+
+  .student-toolbar .search-box {
+    width: 100%;
+  }
+
+  .student-toolbar .toolbar-actions:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .student-toolbar .search-box input {
+    width: 100%;
+  }
+
+  .student-list-card,
+  .schedule-day-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+  }
+
+  .student-list-identity,
+  .student-list-footer,
+  .schedule-day-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .student-list-identity > div:nth-child(2) {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .student-list-identity h2,
+  .schedule-day-heading h2 {
+    font-size: 0.95rem;
+  }
+
+  .student-list-identity p,
+  .student-list-tuition > span:first-child,
+  .schedule-day-empty {
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+  }
+
+  .student-list-footer {
+    justify-content: space-between;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .student-list-tuition {
+    display: grid;
+    gap: 4px;
+  }
+
+  .student-list-footer .btn,
+  .student-list-footer .btn-icon,
+  .schedule-day-card .btn-icon,
+  .schedule-day-heading .btn {
+    min-height: 40px;
+  }
+
+  .student-list-delete { color: var(--accent-red); }
+
+  .tuition-payment-controls { gap: 8px; }
+
+  .schedule-day-heading {
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .schedule-day-card .schedule-slot {
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 0.82rem;
+    gap: 6px 8px;
+  }
+
+  .schedule-day-card .schedule-slot:hover { transform: none; }
+  .schedule-slot-time { font-weight: 700; }
+  .schedule-day-card .schedule-slot-info { flex: 1 1 90px; }
+  .schedule-day-card .schedule-slot-actions .btn-icon { width: 36px; }
 }
 
 @media (max-width: 480px) {

@@ -3,31 +3,34 @@ import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
 import { DAYS, TIME_SLOTS, CLASS_LEVELS } from '../utils/data';
-import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash } from 'react-icons/hi';
+import { scheduleClass, scheduleDay } from '../utils/schedule';
+import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineLocationMarker } from 'react-icons/hi';
 
 export default function Schedule() {
-  const [scheduleData, , { refetch }] = useApi('/schedules');
+  const [scheduleData, , { loading, error, refetch }] = useApi('/schedules');
+  const [classes] = useApi('/classes');
   const [filterLevel, setFilterLevel] = useState('all');
   const [modal, setModal] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
   const addToast = useToast();
 
-  const [form, setForm] = useState({ className: '', level: 'prestarter', day: 'Thứ 2', time: '08:00', room: '' });
+  const [form, setForm] = useState({ classId: '', day: 'Thứ 2', time: '08:00', room: '' });
+  const selectedClass = classes.find(cls => cls.id === form.classId);
 
   const filtered = filterLevel === 'all'
     ? scheduleData
     : scheduleData.filter(s => s.level === filterLevel);
 
-  const getItems = (day, time) => filtered.filter(s => s.day === day && s.time === time);
+  const getItems = (day, time) => filtered.filter(s => scheduleDay(s.day) === day && s.time === time);
 
   const openAdd = (day, time) => {
-    setForm({ className: '', level: 'prestarter', day: day || 'Thứ 2', time: time || '08:00', room: '' });
+    setForm({ classId: '', day: day || 'Thứ 2', time: time || '08:00', room: '' });
     setModal('add');
   };
 
   const openEdit = (item) => {
     setEditingItem(item);
-    setForm({ ...item });
+    setForm({ classId: scheduleClass(item, classes)?.id || '', day: scheduleDay(item.day), time: item.time, room: item.room || '' });
     setModal('edit');
   };
 
@@ -37,13 +40,14 @@ export default function Schedule() {
   };
 
   const handleSave = async () => {
-    if (!form.className.trim()) return;
+    if (!selectedClass) return;
+    const payload = { ...form, className: selectedClass.name, level: selectedClass.level };
     try {
       if (modal === 'add') {
-        await api.post('/schedules', { ...form, classId: '' });
+        await api.post('/schedules', payload);
         addToast('Thêm lịch học thành công!');
       } else {
-        await api.put(`/schedules/${editingItem.id}`, { ...form, classId: editingItem.classId || '' });
+        await api.put(`/schedules/${editingItem.id}`, payload);
         addToast('Cập nhật lịch học thành công!');
       }
       setModal(null);
@@ -59,6 +63,26 @@ export default function Schedule() {
       refetch();
     } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
   };
+
+  function renderSlot(item, showTime = false) {
+    return (
+      <div key={item.id} className={`schedule-item schedule-slot ${item.level}`}>
+        {showTime && <time className="schedule-slot-time">{item.time}</time>}
+        <div className="schedule-slot-info">
+          <div className="schedule-slot-name">{item.className}</div>
+          {item.room && <div className="schedule-slot-room"><HiOutlineLocationMarker aria-hidden="true" />{item.room}</div>}
+        </div>
+        <div className="schedule-slot-actions">
+          <button type="button" className="btn-icon" onClick={() => openEdit(item)} aria-label={`Sửa lịch ${item.className} ${item.time}`} title="Sửa">
+            <HiOutlinePencil aria-hidden="true" />
+          </button>
+          <button type="button" className="btn-icon schedule-delete" onClick={() => openDelete(item)} aria-label={`Xóa lịch ${item.className} ${item.time}`} title="Xoá">
+            <HiOutlineTrash aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="animate-fadeIn">
@@ -81,57 +105,57 @@ export default function Schedule() {
         </button>
       </div>
 
-      <div className="schedule-grid animate-fadeIn" role="region" aria-label="Thời khoá biểu" tabIndex={0}>
-        {/* Header */}
-        <div className="schedule-header" style={{ fontWeight: 700 }}>⏰</div>
-        {DAYS.map(day => (
-          <div key={day} className="schedule-header">{day}</div>
-        ))}
+      {loading ? <p role="status">Đang tải lịch học…</p> : error ? (
+        <div className="toolbar">
+          <p role="alert">Không thể tải lịch học.</p>
+          <button type="button" className="btn btn-secondary" onClick={refetch}>Thử lại</button>
+        </div>
+      ) : <>
+        <div className="schedule-grid schedule-week-desktop animate-fadeIn" role="region" aria-label="Thời khoá biểu" tabIndex={0}>
+          {/* Header */}
+          <div className="schedule-header" style={{ fontWeight: 700 }}>⏰</div>
+          {DAYS.map(day => (
+            <div key={day} className="schedule-header">{day}</div>
+          ))}
 
-        {/* Rows */}
-        {TIME_SLOTS.map(time => (
-          <div key={`row-${time}`} style={{ display: 'contents' }}>
-            <div className="schedule-time">{time}</div>
-            {DAYS.map(day => {
-              const items = getItems(day, time);
-              return (
-                <div
-                  key={`${day}-${time}`}
-                  className="schedule-cell"
-                  onDoubleClick={() => openAdd(day, time)}
-                  title="Double-click để thêm lịch"
-                  style={{ cursor: 'cell' }}
-                >
-                  {items.map(item => (
-                    <div key={item.id} className={`schedule-item ${item.level}`} style={{ position: 'relative' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <div style={{ fontWeight: 600, flex: 1 }}>{item.className}</div>
-                        <div style={{ display: 'flex', gap: 2, marginLeft: 4, flexShrink: 0 }}>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); openEdit(item); }}
-                            style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2, fontSize: '0.7rem', lineHeight: 1 }}
-                            title="Sửa"
-                          >
-                            <HiOutlinePencil />
-                          </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); openDelete(item); }}
-                            style={{ background: 'none', border: 'none', color: 'var(--accent-red)', cursor: 'pointer', padding: 2, fontSize: '0.7rem', lineHeight: 1 }}
-                            title="Xoá"
-                          >
-                            <HiOutlineTrash />
-                          </button>
-                        </div>
-                      </div>
-                      <div style={{ opacity: 0.7, marginTop: 2 }}>🏫 {item.room}</div>
-                    </div>
-                  ))}
+          {/* Rows */}
+          {TIME_SLOTS.map(time => (
+            <div key={`row-${time}`} style={{ display: 'contents' }}>
+              <div className="schedule-time">{time}</div>
+              {DAYS.map(day => {
+                const items = getItems(day, time);
+                return (
+                  <div
+                    key={`${day}-${time}`}
+                    className="schedule-cell"
+                    onDoubleClick={event => { if (!event.target.closest('.schedule-slot')) openAdd(day, time); }}
+                    title="Nhấp đúp để thêm lịch"
+                    style={{ cursor: 'cell' }}
+                  >
+                    {items.map(item => renderSlot(item))}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div className="schedule-days-mobile" role="region" aria-label="Lịch học theo ngày">
+          {DAYS.map(day => {
+            const slots = filtered.filter(item => scheduleDay(item.day) === day).sort((a, b) => a.time.localeCompare(b.time));
+            return (
+              <section className="schedule-day-card" key={day}>
+                <div className="schedule-day-heading">
+                  <h2>{day}</h2>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => openAdd(day)} aria-label={`Thêm lịch ${day}`}>
+                    <HiOutlinePlus aria-hidden="true" /> Thêm
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+                {slots.length ? slots.map(item => renderSlot(item, true)) : <p className="schedule-day-empty">Chưa có lịch</p>}
+              </section>
+            );
+          })}
+        </div>
+      </>}
 
       {/* Legend */}
       <div style={{
@@ -147,7 +171,7 @@ export default function Schedule() {
             <span style={{ color: 'var(--text-secondary)' }}>{l.name}</span>
           </div>
         ))}
-        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>💡 Double-click vào ô trống để thêm lịch</span>
+        <span className="schedule-week-hint">Nhấp đúp vào ô trống để thêm lịch</span>
       </div>
 
       {/* Add/Edit Modal */}
@@ -159,35 +183,31 @@ export default function Schedule() {
               <button className="btn-icon" onClick={() => setModal(null)}>✕</button>
             </div>
             <div className="form-group">
-              <label>Tên lớp *</label>
-              <input className="form-input" placeholder="VD: Starters A" value={form.className} onChange={e => setForm({ ...form, className: e.target.value })} />
+              <label htmlFor="schedule-class">Lớp học *</label>
+              <select id="schedule-class" className="form-select" value={form.classId} onChange={e => {
+                const cls = classes.find(item => item.id === e.target.value);
+                setForm({ ...form, classId: e.target.value, room: cls?.room || '' });
+              }}>
+                <option value="">Chọn lớp</option>
+                {classes.map(cls => <option key={cls.id} value={cls.id}>{cls.name}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="schedule-room">Phòng học</label>
+              <input id="schedule-room" className="form-input" placeholder="VD: S201" value={form.room} onChange={e => setForm({ ...form, room: e.target.value })} />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div className="form-group">
-                <label>Cấp độ</label>
-                <select className="form-select" value={form.level} onChange={e => setForm({ ...form, level: e.target.value })}>
-                  {CLASS_LEVELS.map(l => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Phòng học</label>
-                <input className="form-input" placeholder="VD: S201" value={form.room} onChange={e => setForm({ ...form, room: e.target.value })} />
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <div className="form-group">
-                <label>Ngày</label>
-                <select className="form-select" value={form.day} onChange={e => setForm({ ...form, day: e.target.value })}>
+                <label htmlFor="schedule-day">Ngày</label>
+                <select id="schedule-day" className="form-select" value={form.day} onChange={e => setForm({ ...form, day: e.target.value })}>
                   {DAYS.map(d => (
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>
               </div>
               <div className="form-group">
-                <label>Giờ</label>
-                <select className="form-select" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}>
+                <label htmlFor="schedule-time">Giờ</label>
+                <select id="schedule-time" className="form-select" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}>
                   {TIME_SLOTS.map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
@@ -196,7 +216,7 @@ export default function Schedule() {
             </div>
             <div className="modal-footer">
               <button className="btn btn-secondary" onClick={() => setModal(null)}>Huỷ</button>
-              <button className="btn btn-primary" onClick={handleSave}>{modal === 'add' ? 'Thêm' : 'Cập nhật'}</button>
+              <button className="btn btn-primary" disabled={!selectedClass} onClick={handleSave}>{modal === 'add' ? 'Thêm' : 'Cập nhật'}</button>
             </div>
           </div>
         </div>

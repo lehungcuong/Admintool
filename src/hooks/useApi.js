@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../utils/api';
 
 // Hook thay thế useLocalStorage — fetch data từ API
@@ -6,24 +6,31 @@ export function useApi(endpoint) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const latestRequest = useRef({ id: 0 });
 
   const fetchData = useCallback(async () => {
+    if (!endpoint) return;
+    const requests = latestRequest.current;
+    const requestId = ++requests.id;
     try {
       setLoading(true);
       setError(null);
       const result = await api.get(endpoint);
-      setData(result);
+      if (requestId === requests.id) setData(result);
     } catch (err) {
+      if (requestId !== requests.id) return;
       setError(err.message);
       console.error(`Error fetching ${endpoint}:`, err);
     } finally {
-      setLoading(false);
+      if (requestId === requests.id) setLoading(false);
     }
   }, [endpoint]);
 
   useEffect(() => {
+    const requests = latestRequest.current;
     fetchData();
+    return () => { requests.id++; };
   }, [fetchData]);
 
-  return [data, setData, { loading, error, refetch: fetchData }];
+  return [data, setData, { loading: Boolean(endpoint) && loading, error, refetch: fetchData }];
 }

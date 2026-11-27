@@ -23,4 +23,5 @@ export function requireRole(...roles) {
   };
 }
 
-export const requireStaff = requireRole('admin', 'teacher', 'accountant', 'receptionist');
+export const requireFinance = requireRole('admin', 'accountant');
+export const requireStudentManagers = requireRole('admin', 'accountant', 'receptionist');

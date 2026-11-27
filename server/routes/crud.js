@@ -3,11 +3,15 @@ import { Router } from 'express';
 // Generic CRUD route factory
 export function createCrudRoutes(Model, options = {}) {
   const router = Router();
+  const readFilter = options.readFilter || (() => ({}));
+  const write = options.write || ((_req, _res, next) => next());
+  const read = options.read || ((_req, _res, next) => next());
+  const prepare = options.prepare || (input => input);
 
   // GET all
-  router.get('/', async (req, res) => {
+  router.get('/', read, async (req, res) => {
     try {
-      const items = await Model.find().sort({ createdAt: -1 });
+      const items = await Model.find(await readFilter(req)).sort({ createdAt: -1 });
       // Chuyển _id thành id cho frontend
       const mapped = items.map(item => {
         const obj = item.toObject();
@@ -23,9 +27,9 @@ export function createCrudRoutes(Model, options = {}) {
   });
 
   // GET by id
-  router.get('/:id', async (req, res) => {
+  router.get('/:id', read, async (req, res) => {
     try {
-      const item = await Model.findById(req.params.id);
+      const item = await Model.findOne({ $and: [await readFilter(req), { _id: req.params.id }] });
       if (!item) return res.status(404).json({ error: 'Không tìm thấy' });
       const obj = item.toObject();
       obj.id = obj._id.toString();
@@ -38,9 +42,9 @@ export function createCrudRoutes(Model, options = {}) {
   });
 
   // POST create
-  router.post('/', async (req, res) => {
+  router.post('/', write, async (req, res) => {
     try {
-      const item = await Model.create(req.body);
+      const item = await Model.create(await prepare(req.body));
       const obj = item.toObject();
       obj.id = obj._id.toString();
       delete obj._id;
@@ -52,9 +56,9 @@ export function createCrudRoutes(Model, options = {}) {
   });
 
   // POST bulk create
-  router.post('/bulk', async (req, res) => {
+  router.post('/bulk', write, async (req, res) => {
     try {
-      const items = await Model.insertMany(req.body);
+      const items = await Model.insertMany(await Promise.all(req.body.map(prepare)));
       const mapped = items.map(item => {
         const obj = item.toObject();
         obj.id = obj._id.toString();
@@ -69,9 +73,9 @@ export function createCrudRoutes(Model, options = {}) {
   });
 
   // PUT update
-  router.put('/:id', async (req, res) => {
+  router.put('/:id', write, async (req, res) => {
     try {
-      const item = await Model.findByIdAndUpdate(req.params.id, req.body, { new: true });
+      const item = await Model.findByIdAndUpdate(req.params.id, await prepare(req.body), { new: true });
       if (!item) return res.status(404).json({ error: 'Không tìm thấy' });
       const obj = item.toObject();
       obj.id = obj._id.toString();
@@ -84,7 +88,7 @@ export function createCrudRoutes(Model, options = {}) {
   });
 
   // DELETE
-  router.delete('/:id', async (req, res) => {
+  router.delete('/:id', write, async (req, res) => {
     try {
       const item = await Model.findByIdAndDelete(req.params.id);
       if (!item) return res.status(404).json({ error: 'Không tìm thấy' });

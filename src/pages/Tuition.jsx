@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
+import ConfirmationDialog from '../components/ConfirmationDialog';
+import PaymentStatus from '../components/PaymentStatus';
 import { CLASS_LEVELS, getLevelInfo } from '../utils/data';
 import { normalizeSearchText } from '../utils/text';
+import { tuitionForMonth, tuitionStatus } from '../utils/tuition';
 import {
   HiOutlineCash, HiOutlineCheck, HiOutlineExclamation, HiOutlineSearch,
   HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus, HiOutlineTrash,
@@ -18,8 +21,8 @@ const MONTH_NAMES = [
 const formatMoney = (v) => new Intl.NumberFormat('vi-VN').format(v) + 'đ';
 
 export default function Tuition() {
-  const [students] = useApi('/students');
-  const [payments, setPayments, { refetch }] = useApi('/payments');
+  const [students, , { refetch: refetchStudents }] = useApi('/students');
+  const [payments, , { loading: loadingPayments, error: paymentError, refetch }] = useApi('/payments');
   const [extraFees, , { refetch: refetchFees }] = useApi('/extra-fees');
   const [extraFeePayments, , { refetch: refetchEfp }] = useApi('/extra-fee-payments');
   const [classes] = useApi('/classes');
@@ -41,6 +44,9 @@ export default function Tuition() {
   // Partial payment modal
   const [payModal, setPayModal] = useState(null); // { student, payment? }
   const [payForm, setPayForm] = useState({ amount: 500000, expectedAmount: 500000, note: '' });
+  const [paymentAction, setPaymentAction] = useState(null);
+  const [processingAction, setProcessingAction] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   // Extra fee modal
   const [feeModal, setFeeModal] = useState(null); // 'add' | null
@@ -63,68 +69,73 @@ export default function Tuition() {
     return payments.find(p => p.studentId === studentId && p.month === selectedMonth && p.year === selectedYear);
   };
 
-  const isPaid = (studentId) => !!getPayment(studentId);
+  const getPaymentStatus = (studentId) => tuitionStatus(
+    getPayment(studentId),
+    tuitionForMonth(students.find(student => student.id === studentId), selectedMonth, selectedYear),
+  );
 
-  const getPaymentStatus = (studentId) => {
-    const p = getPayment(studentId);
-    if (!p) return 'unpaid';
-    if (p.amount && p.expectedAmount && p.amount < p.expectedAmount) return 'partial';
-    return 'paid';
-  };
-
-  const togglePayment = async (studentId) => {
+  const openPaymentAction = (student) => {
     if (isFuture) return;
-    const existing = getPayment(studentId);
-    if (existing) {
-      // Remove payment
-      try {
-        await api.post('/payments/toggle', { studentId, month: selectedMonth, year: selectedYear });
-        addToast('Đã huỷ xác nhận đóng tiền');
-        refetch();
-      } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
+    const existing = getPayment(student.id);
+    if (existing && getPaymentStatus(student.id) === 'paid') {
+      setActionError('');
+      setPaymentAction({ payment: existing, name: student.name, month: selectedMonth, year: selectedYear });
     } else {
-      // Open partial payment modal
-      const student = students.find(s => s.id === studentId);
-      const overrides = student?.tuitionOverrides || {};
-      const expected = overrides[`${selectedMonth}-${selectedYear}`] ?? student?.tuitionAmount ?? 500000;
-      setPayForm({ amount: expected, expectedAmount: expected, note: '' });
-      setPayModal({ student });
+      const expected = existing?.expectedAmount ?? tuitionForMonth(student, selectedMonth, selectedYear);
+      setPayForm({ amount: existing?.amount ?? expected, expectedAmount: expected, note: existing?.note ?? '' });
+      setPayModal({ student, payment: existing, month: selectedMonth, year: selectedYear });
     }
   };
 
   const handlePaySubmit = async () => {
     if (!payModal) return;
     try {
-      await api.post('/payments/toggle', {
+      const payload = {
         studentId: payModal.student.id,
-        month: selectedMonth,
-        year: selectedYear,
+        month: payModal.month,
+        year: payModal.year,
         amount: payForm.amount,
         expectedAmount: payForm.expectedAmount,
         note: payForm.note,
-      });
+      };
+      if (payModal.payment) await api.put(`/payments/${payModal.payment.id}`, payload);
+      else await api.post('/payments', payload);
       addToast('✓ Đã xác nhận đóng tiền!');
       refetch();
       setPayModal(null);
     } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
   };
 
-  const markAllPaid = async () => {
-    const unpaid = filtered.filter(s => !isPaid(s.id));
-    if (unpaid.length === 0) return;
+  function reviewBatch() {
+    const studentIds = filtered.filter(s => getPaymentStatus(s.id) !== 'paid').map(s => s.id);
+    if (!studentIds.length) return;
+    setActionError('');
+    setPaymentAction({ studentIds, month: selectedMonth, year: selectedYear });
+  }
+
+  async function confirmPaymentAction() {
+    if (!paymentAction || processingAction) return;
+    const { payment, studentIds, month, year } = paymentAction;
+    setActionError('');
+    setProcessingAction(true);
     try {
-      for (const s of unpaid) {
-        const overrides = s.tuitionOverrides || {};
-        const expected = overrides[`${selectedMonth}-${selectedYear}`] ?? s.tuitionAmount ?? 500000;
-        await api.post('/payments/toggle', {
-          studentId: s.id, month: selectedMonth, year: selectedYear,
-          amount: expected, expectedAmount: expected,
-        });
+      if (payment) {
+        await api.delete(`/payments/${payment.id}`);
+        addToast('Đã hủy ghi nhận học phí');
+      } else {
+        for (const studentId of studentIds) {
+          await api.put(`/payments/confirm/${studentId}/${year}/${month}`, {});
+        }
+        addToast(`Đã xác nhận học phí cho ${studentIds.length} học sinh`);
       }
-      addToast(`✓ Đã xác nhận ${unpaid.length} học sinh đóng tiền!`);
+      setPaymentAction(null);
+    } catch (err) {
+      setActionError('Không thể cập nhật học phí: ' + err.message);
+    } finally {
       refetch();
-    } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
-  };
+      setProcessingAction(false);
+    }
+  }
 
   const getOverdueMonths = (studentId) => {
     // Use student's enrolledAt (or createdAt) as the start date for tuition
@@ -144,7 +155,8 @@ export default function Tuition() {
     for (let i = 0; i < 12; i++) {
       // Don't count months before student was created
       if (y < startYear || (y === startYear && m < startMonth)) break;
-      const paid = payments.some(p => p.studentId === studentId && p.month === m && p.year === y);
+      const payment = payments.find(p => p.studentId === studentId && p.month === m && p.year === y);
+      const paid = tuitionStatus(payment, tuitionForMonth(student, m, y)) === 'paid';
       if (paid) break;
       count++;
       m--;
@@ -153,9 +165,10 @@ export default function Tuition() {
     return count;
   };
 
-  const paidCount = filtered.filter(s => isPaid(s.id)).length;
+  const paidCount = filtered.filter(s => getPaymentStatus(s.id) === 'paid').length;
   const partialCount = filtered.filter(s => getPaymentStatus(s.id) === 'partial').length;
-  const unpaidCount = filtered.length - paidCount;
+  const unpaidCount = filtered.length - paidCount - partialCount;
+  const outstandingCount = unpaidCount + partialCount;
 
   const prevMonth = () => {
     if (selectedMonth === 1) { setSelectedMonth(12); setSelectedYear(y => y - 1); }
@@ -215,9 +228,9 @@ export default function Tuition() {
   const getTargetStudents = (fee) => {
     if (!fee) return [];
     let targets = activeStudents;
-    if (fee.appliesTo === 'level' && fee.targetLevel) {
+    if (fee.appliesTo === 'level') {
       targets = targets.filter(s => s.level === fee.targetLevel);
-    } else if (fee.appliesTo === 'class' && fee.targetClassId) {
+    } else if (fee.appliesTo === 'class') {
       const enrolledIds = new Set(enrollments.filter(e => e.classId === fee.targetClassId).map(e => e.studentId));
       targets = targets.filter(s => enrolledIds.has(s.id));
     }
@@ -303,7 +316,7 @@ export default function Tuition() {
               <HiOutlineCheck style={{ fontSize: '1.5rem', color: 'var(--accent-green)' }} />
               <div>
                 <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--accent-green)' }}>{paidCount}</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đã đóng {partialCount > 0 && <span style={{ color: 'var(--accent-amber)' }}>({partialCount} 1 phần)</span>}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đã đóng đủ {partialCount > 0 && <span style={{ color: 'var(--accent-amber)' }}>· {partialCount} đóng một phần</span>}</div>
               </div>
             </div>
             <div style={{
@@ -346,9 +359,9 @@ export default function Tuition() {
                 ))}
               </select>
             </div>
-            {!isFuture && unpaidCount > 0 && (
-              <button className="btn btn-primary" onClick={markAllPaid}>
-                <HiOutlineCheck /> Đóng tất cả ({unpaidCount})
+            {!isFuture && outstandingCount > 0 && !loadingPayments && !paymentError && (
+              <button className="btn btn-secondary" onClick={reviewBatch}>
+                <HiOutlineCheck /> Xác nhận hàng loạt ({outstandingCount})
               </button>
             )}
           </div>
@@ -359,6 +372,7 @@ export default function Tuition() {
               const level = getLevelInfo(student.level);
               const status = getPaymentStatus(student.id);
               const payment = getPayment(student.id);
+              const paymentReadOnly = isFuture || loadingPayments || paymentError || (status === 'paid' && !payment);
               const overdue = getOverdueMonths(student.id);
               const overrides = student.tuitionOverrides || {};
               const expected = overrides[`${selectedMonth}-${selectedYear}`] ?? student.tuitionAmount ?? 500000;
@@ -366,8 +380,8 @@ export default function Tuition() {
               return (
                 <div
                   key={student.id}
+                  className="tuition-payment-row"
                   style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     background: 'var(--bg-card)', border: '1px solid var(--border-color)',
                     borderRadius: 'var(--radius-md)', padding: '12px 18px',
                     borderLeft: status === 'paid' ? '4px solid var(--accent-green)' : status === 'partial' ? '4px solid var(--accent-amber)' : overdue >= 3 ? '4px solid var(--accent-red)' : overdue >= 2 ? '4px solid var(--brand)' : '4px solid var(--border-color)',
@@ -375,7 +389,7 @@ export default function Tuition() {
                   }}
                 >
                   {/* Student Info */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <div className="tuition-payment-person">
                     <div className="avatar" style={{
                       width: 36, height: 36, fontSize: '0.8rem',
                       background: level.color + '22', color: level.color,
@@ -384,7 +398,7 @@ export default function Tuition() {
                     </div>
                     <div>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.9rem' }}>{student.name}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', gap: 8, marginTop: 2 }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
                         <span>{student.phone}</span>
                         <span>•</span>
                         <span style={{ color: level.color }}>{level.name}</span>
@@ -405,7 +419,7 @@ export default function Tuition() {
                                 amount: input === '' ? null : Number(input),
                               });
                               addToast(input === '' ? 'Đã xoá ghi đè, dùng mặc định' : `Đã set học phí tháng ${selectedMonth}: ${Number(input).toLocaleString()}đ`);
-                              refetch();
+                              refetchStudents();
                             } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
                           }}
                           style={{
@@ -422,7 +436,7 @@ export default function Tuition() {
                   </div>
 
                   {/* Payment Info */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div className="tuition-payment-controls">
                     {/* Partial badge */}
                     {status === 'partial' && payment && (
                       <div style={{
@@ -448,33 +462,14 @@ export default function Tuition() {
                       </div>
                     )}
 
-                    {/* Pay Button */}
-                    <button
-                      onClick={() => togglePayment(student.id)}
-                      disabled={isFuture}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        padding: '8px 20px', borderRadius: 'var(--radius-md)',
-                        fontWeight: 600, fontSize: '0.82rem',
-                        fontFamily: 'inherit', cursor: isFuture ? 'not-allowed' : 'pointer',
-                        transition: 'all 0.2s ease',
-                        border: 'none',
-                        background: status === 'paid' ? 'rgba(34,197,94,0.15)' : status === 'partial' ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.1)',
-                        color: status === 'paid' ? 'var(--accent-green)' : status === 'partial' ? 'var(--accent-amber)' : 'var(--accent-red)',
-                        opacity: isFuture ? 0.4 : 1,
-                        minWidth: 130,
-                        justifyContent: 'center',
-                      }}
-                      title={status !== 'unpaid' ? 'Click để huỷ' : 'Click để xác nhận đóng tiền'}
-                    >
-                      {status === 'paid' ? (
-                        <><HiOutlineCheck /> Đã đóng</>
-                      ) : status === 'partial' ? (
-                        <><HiOutlineExclamation /> 1 phần</>
-                      ) : (
-                        <><HiOutlineCash /> Chưa đóng</>
-                      )}
-                    </button>
+                    {loadingPayments || paymentError
+                      ? <span className="payment-status-pending">{loadingPayments ? 'Đang tải…' : 'Chưa tải được'}</span>
+                      : <PaymentStatus status={status} />}
+                    {!paymentReadOnly && (
+                      <button type="button" className={`btn btn-sm ${status === 'paid' ? 'btn-secondary' : 'btn-primary'}`} onClick={() => openPaymentAction(student)}>
+                        {status === 'paid' ? 'Hủy ghi nhận' : status === 'partial' ? 'Cập nhật khoản đóng' : 'Ghi nhận'}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -762,6 +757,21 @@ export default function Tuition() {
             </div>
           </div>
         </div>
+      )}
+      {paymentAction && (
+        <ConfirmationDialog
+          title={paymentAction.payment ? 'Hủy ghi nhận học phí?' : 'Xác nhận học phí hàng loạt?'}
+          confirmLabel={paymentAction.payment ? 'Hủy ghi nhận' : 'Xác nhận đã đóng'}
+          danger={Boolean(paymentAction.payment)}
+          busy={processingAction}
+          error={actionError}
+          onCancel={() => setPaymentAction(null)}
+          onConfirm={confirmPaymentAction}
+        >
+          {paymentAction.payment
+            ? `Hủy ghi nhận học phí tháng ${paymentAction.month}/${paymentAction.year} của ${paymentAction.name}.`
+            : `Đánh dấu đã đóng đủ học phí tháng ${paymentAction.month}/${paymentAction.year} cho ${paymentAction.studentIds.length} học sinh trong kết quả lọc.`}
+        </ConfirmationDialog>
       )}
     </div>
   );

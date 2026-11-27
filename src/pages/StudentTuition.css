@@ -169,6 +169,26 @@
   gap: 5px;
 }
 
+.student-payment-due {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.student-payment-due h3 { font-size: 1rem; }
+.student-payment-due p { color: var(--text-secondary); font-size: 0.8rem; }
+.student-payment-due strong { color: var(--brand); font-size: 1.2rem; }
+.student-tuition-payment { margin-bottom: 16px; }
+.student-summary-overdue { color: var(--accent-red); background: rgb(239 68 68 / 0.08); border: 1px solid var(--border-color); }
+.student-summary-neutral { color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border-color); }
+
 .student-phone-button {
   display: inline-flex;
   align-items: center;
@@ -333,6 +353,11 @@
 }
 
 .month-cell.paid .month-status { color: var(--accent-green); }
+.month-cell.partial {
+  background: var(--brand-soft);
+  border-color: var(--border-active);
+}
+.month-cell.partial .month-status { color: var(--accent-amber); }
 .month-cell.unpaid .month-status { color: var(--accent-red); }
 .month-cell.future .month-status { color: var(--text-muted); }
 
@@ -734,9 +759,15 @@
   .student-header { padding: 12px 16px; }
   .student-body { padding: 20px 16px 48px; }
   .months-grid { grid-template-columns: repeat(3, 1fr); }
-  .student-info-card { flex-direction: column; text-align: center; padding: 24px; }
-  .student-meta { justify-content: center; }
-  .student-summary { grid-template-columns: 1fr; }
+  .student-info-card { align-items: flex-start; gap: 12px; padding: 16px; }
+  .student-avatar-big { width: 44px; height: 44px; font-size: 1.1rem; }
+  .student-details { min-width: 0; flex: 1; }
+  .student-details h2 { font-size: 1.1rem; overflow-wrap: anywhere; }
+  .student-meta { gap: 6px 10px; }
+  .student-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .summary-item { padding: 12px; gap: 8px; }
+  .summary-item .count { font-size: 1.2rem; }
+  .summary-item .icon { flex-shrink: 0; }
   .qr-section-layout { flex-direction: column; align-items: center; gap: 24px; }
   .bank-info { min-width: auto; max-width: 100%; }
   .class-cards { grid-template-columns: 1fr; }
@@ -746,6 +777,8 @@
   .student-header-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .months-grid { grid-template-columns: repeat(2, 1fr); }
   .stu-schedule-item { flex-direction: column; gap: 6px; }
+  .student-payment-due { grid-template-columns: minmax(0, 1fr) auto; }
+  .student-payment-due .btn { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
 }
 
 @media (min-width: 768px) {

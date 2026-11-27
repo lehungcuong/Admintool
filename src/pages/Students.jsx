@@ -1,11 +1,17 @@
 import { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { useApi } from '../hooks/useApi';
+import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
-import { CLASS_LEVELS, getLevelInfo, getPaymentInfo } from '../utils/data';
+import ConfirmationDialog from '../components/ConfirmationDialog';
+import PaymentStatus from '../components/PaymentStatus';
+import { CLASS_LEVELS, getLevelInfo } from '../utils/data';
 import { normalizeSearchText } from '../utils/text';
-import { HiOutlineSearch, HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineUpload, HiOutlineDownload, HiOutlineKey, HiOutlineCash, HiOutlineExclamationCircle } from 'react-icons/hi';
+import { remainingTuition, tuitionForMonth, tuitionStatus } from '../utils/tuition';
+import { feeAppliesToStudent } from '../utils/fees';
+import { ROLES } from '../utils/roles';
+import { HiOutlineSearch, HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineUpload, HiOutlineDownload, HiOutlineKey, HiOutlineCash, HiOutlineExclamationCircle, HiOutlineCheck } from 'react-icons/hi';
 
 // Map Vietnamese/English column names to our fields
 const COLUMN_MAP = {
@@ -30,10 +36,14 @@ const STATUS_MAP = {
 };
 
 export default function Students() {
-  const [students, setStudents, { refetch }] = useApi('/students');
-  const [payments, , { refetch: refetchPayments }] = useApi('/payments');
+  const { user } = useAuth();
+  const canConfirmTuition = [ROLES.ADMIN, ROLES.ACCOUNTANT].includes(user?.role);
+  const [students, , { refetch }] = useApi('/students');
+  const [payments, setPayments, { loading: loadingPayments, error: paymentError, refetch: refetchPayments }] = useApi('/payments');
   const [extraFees] = useApi('/extra-fees');
   const [extraFeePayments] = useApi('/extra-fee-payments');
+  const [enrollments] = useApi('/enrollments');
+  const [classes] = useApi('/classes');
   const [search, setSearch] = useState('');
   const [filterLevel, setFilterLevel] = useState('all');
   const [modal, setModal] = useState(null);
@@ -44,13 +54,21 @@ export default function Students() {
   const [createdAccount, setCreatedAccount] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [detailStudent, setDetailStudent] = useState(null);
+  const [confirmingTuition, setConfirmingTuition] = useState(null);
+  const [paymentToVoid, setPaymentToVoid] = useState(null);
+  const [voidingPayment, setVoidingPayment] = useState(false);
+  const [voidError, setVoidError] = useState('');
 
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
+  const classNames = new Map(classes.map(cls => [cls.id, cls.name]));
+  const classesByStudent = new Map();
+  for (const { studentId, classId } of enrollments) {
+    const name = classNames.get(classId);
+    if (name) classesByStudent.set(studentId, [...(classesByStudent.get(studentId) || []), name]);
+  }
 
-  const isStudentPaidThisMonth = (studentId) => {
-    return payments.some(p => p.studentId === studentId && p.month === currentMonth && p.year === currentYear);
-  };
+  const paymentThisMonth = studentId => payments.find(p => p.studentId === studentId && p.month === currentMonth && p.year === currentYear);
 
   const formatMoney = (n) => n?.toLocaleString('vi-VN') + 'đ';
 
@@ -63,47 +81,74 @@ export default function Students() {
     const enrollDate = new Date(student.enrolledAt || student.createdAt);
     const startMonth = !isNaN(enrollDate.getTime()) ? enrollDate.getMonth() + 1 : currentMonth;
     const startYear = !isNaN(enrollDate.getTime()) ? enrollDate.getFullYear() : currentYear;
-    let y = currentYear, m = currentMonth;
-    for (let i = 0; i < 12; i++) {
-      if (y < startYear || (y === startYear && m < startMonth)) break;
-      const paid = payments.some(p => p.studentId === student.id && p.month === m && p.year === y);
-      const partial = payments.find(p => p.studentId === student.id && p.month === m && p.year === y && p.amount && p.expectedAmount && p.amount < p.expectedAmount);
-      if (!paid) {
-        items.push({ type: 'tuition', label: `Học phí T${m}/${y}`, amount: student.tuitionAmount || 500000 });
-      } else if (partial) {
-        items.push({ type: 'partial', label: `Học phí T${m}/${y} (1 phần)`, amount: partial.expectedAmount - partial.amount });
-      }
-      m--;
-      if (m === 0) { m = 12; y--; }
+    const studentPayments = new Map(payments.filter(p => p.studentId === student.id).map(p => [`${p.month}-${p.year}`, p]));
+    const firstMonth = startYear * 12 + startMonth - 1;
+    for (let period = currentYear * 12 + currentMonth - 1; period >= firstMonth; period--) {
+      const month = period % 12 + 1;
+      const year = Math.floor(period / 12);
+      const key = `${month}-${year}`;
+      const payment = studentPayments.get(key);
+      const expected = tuitionForMonth(student, month, year);
+      const status = tuitionStatus(payment, expected);
+      if (status === 'paid') continue;
+      const amount = remainingTuition(payment, expected);
+      const partial = status === 'partial';
+      items.push({ key, type: partial ? 'partial' : 'tuition', label: `Học phí T${month}/${year}${partial ? ' (1 phần)' : ''}`, amount, month, year });
     }
 
     // 2) Unpaid extra fees
-    extraFees.forEach(fee => {
+    const classIds = enrollments.filter(record => record.studentId === student.id).map(record => record.classId);
+    extraFees.filter(fee => feeAppliesToStudent(fee, student, classIds)).forEach(fee => {
       const rec = extraFeePayments.find(p => p.feeId === fee.id && p.studentId === student.id);
-      if (rec && !rec.paid) {
-        items.push({ type: 'extra', label: fee.name, amount: fee.amount });
-      } else if (!rec) {
-        // No record but fee applies to all / matches level
-        let applies = fee.appliesTo === 'all';
-        if (fee.appliesTo === 'level' && fee.targetLevel === student.level) applies = true;
-        if (applies) {
-          items.push({ type: 'extra', label: fee.name, amount: fee.amount });
-        }
+      if (!rec?.paid) {
+        items.push({ key: `fee-${fee.id}`, type: 'extra', label: fee.name, amount: rec?.amount ?? fee.amount });
       }
     });
 
     return items;
   };
 
-  const togglePayment = async (studentId) => {
+  function openDetail(student) {
+    setDetailStudent(student);
+    setModal('detail');
+  }
+
+  function renderPaymentStatus(student) {
+    if (loadingPayments) return <span className="payment-status-pending">Đang tải…</span>;
+    if (paymentError) return <span className="payment-status-pending">Chưa tải được</span>;
+    return <PaymentStatus status={tuitionStatus(paymentThisMonth(student.id), tuitionForMonth(student, currentMonth, currentYear))} />;
+  }
+
+  async function voidPayment() {
+    if (!paymentToVoid || voidingPayment) return;
+    setVoidError('');
+    setVoidingPayment(true);
     try {
-      await api.post('/payments/toggle', { studentId, month: currentMonth, year: currentYear });
-      refetch();
-      refetchPayments();
+      await api.delete(`/payments/${paymentToVoid.id}`);
+      setPayments(current => current.filter(payment => payment.id !== paymentToVoid.id));
+      setPaymentToVoid(null);
+      addToast('Đã hủy ghi nhận học phí');
+    } catch (err) {
+      setVoidError('Không thể hủy ghi nhận: ' + err.message);
+    } finally {
+      setVoidingPayment(false);
+    }
+  }
+
+  async function confirmTuition(student, item) {
+    setConfirmingTuition(`${student.id}-${item.key}`);
+    try {
+      const payment = await api.put(`/payments/confirm/${student.id}/${item.year}/${item.month}`, {});
+      setPayments(current => [...current.filter(entry => !(
+        entry.studentId === student.id && entry.month === item.month && entry.year === item.year
+      )), payment]);
+      addToast(`Đã xác nhận học phí tháng ${item.month}/${item.year}`);
     } catch (err) {
       addToast('Lỗi cập nhật thanh toán: ' + err.message, 'error');
+    } finally {
+      setConfirmingTuition(null);
     }
-  };
+  }
 
   // Validation helpers
   const validatePhone = (phone) => {
@@ -268,11 +313,11 @@ export default function Students() {
         <p>Quản lý thông tin học sinh trung tâm</p>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar student-toolbar">
         <div className="toolbar-actions">
           <div className="search-box">
             <HiOutlineSearch />
-            <input placeholder="Tìm kiếm học sinh..." value={search} onChange={e => setSearch(e.target.value)} />
+            <input aria-label="Tìm kiếm học sinh" placeholder="Tìm kiếm học sinh..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           <select className="form-select" style={{ width: 'auto' }} value={filterLevel} onChange={e => setFilterLevel(e.target.value)}>
             <option value="all">Tất cả cấp độ</option>
@@ -301,7 +346,7 @@ export default function Students() {
         </div>
       </div>
 
-      <div className="table-container">
+      <div className="table-container student-table-desktop">
         <table>
           <thead>
             <tr>
@@ -317,42 +362,26 @@ export default function Students() {
           <tbody>
             {filtered.map(student => {
               const level = getLevelInfo(student.level);
-              const isPaid = isStudentPaidThisMonth(student.id);
               return (
                 <tr key={student.id}>
                   <td style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
-                    <div
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
-                      onClick={() => { setDetailStudent(student); setModal('detail'); }}
+                    <button
+                      type="button"
+                      className="student-detail-trigger"
+                      onClick={() => openDetail(student)}
                       title="Xem khoản chưa đóng"
                     >
-                      <div className="avatar" style={{ background: level.color + '22', color: level.color }}>
+                      <span className="avatar" aria-hidden="true" style={{ background: level.color + '22', color: level.color }}>
                         {student.name.charAt(0)}
-                      </div>
-                      <span style={{ borderBottom: '1px dashed var(--text-muted)' }}>{student.name}</span>
-                    </div>
+                      </span>
+                      <span>{student.name}</span>
+                    </button>
                   </td>
                   <td>{student.phone}</td>
                   <td>{student.dob}</td>
                   <td><span className={`badge badge-${student.level}`}>{level.name}</span></td>
                   <td><span className={`badge badge-${student.status}`}>{student.status === 'active' ? 'Đang học' : 'Tạm nghỉ'}</span></td>
-                  <td>
-                    <button
-                      onClick={() => togglePayment(student.id)}
-                      className="badge"
-                      style={{
-                        background: isPaid ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
-                        color: isPaid ? 'var(--accent-green)' : 'var(--accent-red)',
-                        border: `1px solid ${isPaid ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)'}`,
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                        fontFamily: 'inherit',
-                      }}
-                      title={isPaid ? 'Click để chuyển thành Chưa đóng' : 'Click để xác nhận Đã đóng'}
-                    >
-                      {isPaid ? '✓ Đã đóng' : '✕ Chưa đóng'}
-                    </button>
-                  </td>
+                  <td>{renderPaymentStatus(student)}</td>
                   <td>
                     <div className="actions-cell">
                       <button className="btn-icon" onClick={() => openEdit(student)} title="Sửa"><HiOutlinePencil /></button>
@@ -364,14 +393,40 @@ export default function Students() {
             })}
           </tbody>
         </table>
-        {filtered.length === 0 && (
-          <div className="empty-state">
-            <HiOutlineSearch style={{ fontSize: '2rem' }} />
-            <h3>Không tìm thấy học sinh</h3>
-            <p>Thử thay đổi bộ lọc hoặc thêm học sinh mới</p>
-          </div>
-        )}
       </div>
+      <div className="student-list-mobile">
+        {filtered.map(student => {
+          const level = getLevelInfo(student.level);
+          const classLabel = classesByStudent.get(student.id)?.join(', ') || level.name;
+          return (
+            <article className="student-list-card" key={student.id}>
+              <div className="student-list-identity">
+                <div className="avatar" aria-hidden="true" style={{ background: level.color + '22', color: level.color }}>{student.name.charAt(0)}</div>
+                <div>
+                  <h2>{student.name}</h2>
+                  <p>{classLabel}{student.phone ? ` · ${student.phone}` : ''}</p>
+                </div>
+                {student.status !== 'active' && <span className="badge badge-inactive">Tạm nghỉ</span>}
+              </div>
+              <div className="student-list-footer">
+                <div className="student-list-tuition"><span>Học phí T{currentMonth}</span>{renderPaymentStatus(student)}</div>
+                <div className="actions-cell">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => openDetail(student)} aria-label={`Chi tiết ${student.name}`}>Chi tiết</button>
+                  <button type="button" className="btn-icon" onClick={() => openEdit(student)} aria-label={`Sửa ${student.name}`}><HiOutlinePencil /></button>
+                  <button type="button" className="btn-icon student-list-delete" onClick={() => openDelete(student)} aria-label={`Xóa ${student.name}`}><HiOutlineTrash /></button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {filtered.length === 0 && (
+        <div className="empty-state">
+          <HiOutlineSearch style={{ fontSize: '2rem' }} />
+          <h3>Không tìm thấy học sinh</h3>
+          <p>Thử thay đổi bộ lọc hoặc thêm học sinh mới</p>
+        </div>
+      )}
 
       {/* Add/Edit Modal */}
       {(modal === 'add' || modal === 'edit') && (
@@ -554,14 +609,15 @@ export default function Students() {
         const unpaid = getUnpaidItems(detailStudent);
         const total = unpaid.reduce((s, i) => s + i.amount, 0);
         const level = getLevelInfo(detailStudent.level);
+        const currentPayment = paymentThisMonth(detailStudent.id);
         return (
           <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) { setModal(null); setDetailStudent(null); } }}>
-            <div className="modal-content" style={{ maxWidth: 480 }}>
+            <div className="modal-content" style={{ maxWidth: 480 }} role="dialog" aria-modal="true" aria-labelledby="student-dues-title">
               <div className="modal-header">
-                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h2 id="student-dues-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <HiOutlineCash /> Khoản chưa đóng
                 </h2>
-                <button className="btn-icon" onClick={() => { setModal(null); setDetailStudent(null); }}>✕</button>
+                <button className="btn-icon" aria-label="Đóng chi tiết" onClick={() => { setModal(null); setDetailStudent(null); }}>✕</button>
               </div>
 
               {/* Student info */}
@@ -578,10 +634,18 @@ export default function Students() {
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                     {level.name} • {detailStudent.phone || 'Chưa có SĐT'}
                   </div>
+                  {detailStudent.dob && <div className="payment-status-pending">Ngày sinh: {detailStudent.dob}</div>}
                 </div>
               </div>
 
-              {unpaid.length === 0 ? (
+              {loadingPayments ? (
+                <p role="status">Đang tải học phí…</p>
+              ) : paymentError ? (
+                <div className="student-due-actions">
+                  <p role="alert">Không thể tải học phí.</p>
+                  <button className="btn btn-secondary btn-sm" onClick={refetchPayments}>Thử lại</button>
+                </div>
+              ) : unpaid.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--accent-green)' }}>
                   <div style={{ fontSize: '2rem', marginBottom: 8 }}>✓</div>
                   <div style={{ fontWeight: 600 }}>Không có khoản nào chưa đóng!</div>
@@ -589,20 +653,33 @@ export default function Students() {
               ) : (
                 <>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320, overflowY: 'auto' }}>
-                    {unpaid.map((item, i) => (
-                      <div key={i} style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                        padding: '10px 14px', borderRadius: 'var(--radius-sm)',
-                        background: 'var(--bg-card)', border: '1px solid var(--border-color)',
+                    {unpaid.map(item => (
+                      <div key={item.key} className="student-due-row" style={{
                         borderLeft: `3px solid ${item.type === 'extra' ? 'var(--accent-amber)' : item.type === 'partial' ? 'var(--brand)' : 'var(--accent-red)'}`,
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <HiOutlineExclamationCircle style={{ color: item.type === 'extra' ? 'var(--accent-amber)' : 'var(--accent-red)', flexShrink: 0 }} />
                           <span style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{item.label}</span>
                         </div>
-                        <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-red)', whiteSpace: 'nowrap' }}>
-                          {formatMoney(item.amount)}
-                        </span>
+                        <div className="student-due-actions">
+                          <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-red)', whiteSpace: 'nowrap' }}>
+                            {formatMoney(item.amount)}
+                          </span>
+                          {canConfirmTuition && item.type !== 'extra' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              aria-label={`Xác nhận đã đóng học phí tháng ${item.month}/${item.year}`}
+                              disabled={confirmingTuition !== null}
+                              onClick={() => confirmTuition(detailStudent, item)}
+                            >
+                              <HiOutlineCheck aria-hidden="true" />
+                              {confirmingTuition === `${detailStudent.id}-${item.key}`
+                                ? 'Đang lưu…'
+                                : item.type === 'partial' ? 'Xác nhận đóng đủ' : 'Đánh dấu đã đóng'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -620,12 +697,25 @@ export default function Students() {
               )}
 
               <div className="modal-footer">
+                {canConfirmTuition && currentPayment && tuitionStatus(currentPayment) === 'paid' && (
+                  <button className="btn btn-danger" disabled={loadingPayments} onClick={() => {
+                    setVoidError('');
+                    setPaymentToVoid({ ...currentPayment, name: detailStudent.name });
+                  }}>
+                    Hủy ghi nhận T{currentMonth}
+                  </button>
+                )}
                 <button className="btn btn-primary" onClick={() => { setModal(null); setDetailStudent(null); }}>Đóng</button>
               </div>
             </div>
           </div>
         );
       })()}
+      {paymentToVoid && (
+        <ConfirmationDialog title="Hủy ghi nhận học phí?" confirmLabel="Hủy ghi nhận" danger busy={voidingPayment} error={voidError} onCancel={() => setPaymentToVoid(null)} onConfirm={voidPayment}>
+          Hủy ghi nhận học phí tháng {paymentToVoid.month}/{paymentToVoid.year} của {paymentToVoid.name}.
+        </ConfirmationDialog>
+      )}
     </div>
   );
 }

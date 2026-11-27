@@ -1,9 +1,12 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { getLevelInfo } from '../utils/data';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
+import { remainingTuition, tuitionForMonth, tuitionStatus } from '../utils/tuition';
+import { feeAppliesToStudent } from '../utils/fees';
+import { scheduleClass, scheduleDay, scheduleDayIndex } from '../utils/schedule';
 
 import {
   HiOutlineLibrary, HiOutlineLogout, HiOutlineCheck,
@@ -19,8 +22,19 @@ const MONTH_NAMES = [
   'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'
 ];
 
-const DAY_NAMES = { mon: 'Thứ 2', tue: 'Thứ 3', wed: 'Thứ 4', thu: 'Thứ 5', fri: 'Thứ 6', sat: 'Thứ 7', sun: 'CN' };
-const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+function RequestState({ requests, loadingText, errorText }) {
+  if (requests.some(request => request.loading)) {
+    return <p className="empty-state" role="status">{loadingText}</p>;
+  }
+  const failures = requests.filter(request => request.error);
+  return (
+    <div className="empty-state">
+      <p role="alert">{errorText}</p>
+      <button className="btn btn-secondary" onClick={() => (failures.length ? failures : requests).forEach(request => request.refetch())}>Thử lại</button>
+    </div>
+  );
+}
 
 const VN_BANKS = [
   { code: 'mb', name: 'MB Bank', logo: 'https://api.vietqr.io/img/MB.png' },
@@ -43,34 +57,26 @@ const VN_BANKS = [
 export default function StudentTuition() {
   const { user, logout, roleLabel } = useAuth();
   const addToast = useToast();
-  const [students, setStudents] = useApi('/students');
-  const [payments, , { refetch: refetchPayments }] = useApi('/payments');
-  const [classes] = useApi('/classes');
-  const [enrollments] = useApi('/enrollments');
-  const [schedules] = useApi('/schedules');
-  const [teachers] = useApi('/teachers');
-  const [extraFees] = useApi('/extra-fees');
-  const [extraFeePayments] = useApi('/extra-fee-payments');
-  const [paymentConfig, setPaymentConfig] = useState(null);
+  const [students, setStudents, profileRequest] = useApi('/students');
+  const [payments, , paymentRequest] = useApi('/payments');
+  const [classes, , classesRequest] = useApi('/classes');
+  const [enrollments, , enrollmentsRequest] = useApi('/enrollments');
+  const [schedules, , schedulesRequest] = useApi('/schedules');
+  const [teachers, , teachersRequest] = useApi('/teachers');
+  const [extraFees, , feesRequest] = useApi('/extra-fees');
+  const [extraFeePayments, , feePaymentsRequest] = useApi('/extra-fee-payments');
+  const [config, , configRequest] = useApi('/payment-config');
+  const paymentConfig = config.bankAccount && config.bankName ? config : null;
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('tuition');
+  const [showTuitionPayment, setShowTuitionPayment] = useState(false);
   const [bankPicker, setBankPicker] = useState(null); // null or { ba, am, addinfo }
   const [phoneDraft, setPhoneDraft] = useState(null);
   const [phoneError, setPhoneError] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
   const editPhoneButton = useRef(null);
-
-  // Lấy config thanh toán (bank info)
-  useEffect(() => {
-    api.get('/payment-config').then(setPaymentConfig).catch(() => {
-      setPaymentConfig({
-        bankAccount: '96247L30JQ',
-        bankName: 'BIDV',
-        beneficiary: 'DAO LE DIEM MY',
-        tuitionAmount: 500000,
-      });
-    });
-  }, []);
+  const tuitionRequests = [paymentRequest, feesRequest, feePaymentsRequest, enrollmentsRequest];
+  const scheduleRequests = [classesRequest, enrollmentsRequest, schedulesRequest, teachersRequest];
 
   // Tìm học sinh theo studentId từ JWT
   const student = useMemo(() => {
@@ -87,8 +93,8 @@ export default function StudentTuition() {
     if (!student) return [];
     const result = [];
 
-    // Enrollment date (default to 6 months ago if not set)
-    const enrolled = student.enrolledAt ? new Date(student.enrolledAt) : new Date(currentYear, currentMonth - 7, 1);
+    const savedDate = new Date(student.enrolledAt || student.createdAt);
+    const enrolled = Number.isNaN(savedDate.getTime()) ? new Date(currentYear, currentMonth - 1, 1) : savedDate;
     const enrollMonth = enrolled.getMonth() + 1;
     const enrollYear = enrolled.getFullYear();
 
@@ -109,21 +115,20 @@ export default function StudentTuition() {
     return result;
   }, [student, currentMonth, currentYear]);
 
-  const isPaid = (month, year) => {
-    if (!student) return false;
-    return payments.some(p => p.studentId === student.id && p.month === month && p.year === year);
-  };
-
-  const paidMonths = months.filter(m => m.type !== 'future' && isPaid(m.month, m.year)).length;
-  const unpaidMonths = months.filter(m => m.type !== 'future' && !isPaid(m.month, m.year)).length;
+  const paymentByMonth = new Map(payments.filter(p => p.studentId === student?.id).map(p => [`${p.month}-${p.year}`, p]));
+  const tuitionMonths = months.map(period => {
+    const payment = paymentByMonth.get(`${period.month}-${period.year}`);
+    const expected = tuitionForMonth(student, period.month, period.year, paymentConfig?.tuitionAmount);
+    return { ...period, status: tuitionStatus(payment, expected), remaining: remainingTuition(payment, expected) };
+  });
+  const dueMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status !== 'paid');
+  const paidMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status === 'paid').length;
 
   const level = student ? getLevelInfo(student.level) : { name: '—', color: '#888' };
 
   // Tuition amount: check per-month override first, then student default, then global
-  const nextUnpaidMonth = months.find(m => m.type !== 'future' && !isPaid(m.month, m.year));
-  const overrides = student?.tuitionOverrides || {};
-  const monthKey = nextUnpaidMonth ? `${nextUnpaidMonth.month}-${nextUnpaidMonth.year}` : '';
-  const tuitionAmount = (monthKey && overrides[monthKey]) ?? student?.tuitionAmount ?? paymentConfig?.tuitionAmount ?? 500000;
+  const nextUnpaidMonth = dueMonths[0];
+  const tuitionAmount = nextUnpaidMonth?.remaining ?? tuitionForMonth(student, currentMonth, currentYear, paymentConfig?.tuitionAmount);
 
   // QR code: tạo nội dung chuyển khoản cho tháng chưa đóng gần nhất
   const paymentCode = nextUnpaidMonth && user?.username
@@ -153,11 +158,13 @@ export default function StudentTuition() {
   }, [classes, myEnrollments]);
 
   const mySchedule = useMemo(() => {
-    const classIds = myClasses.map(c => c.id);
-    const items = schedules.filter(s => classIds.includes(s.classId));
+    const items = schedules.flatMap(schedule => {
+      const cls = scheduleClass(schedule, myClasses);
+      return cls ? [{ ...schedule, classId: cls.id }] : [];
+    });
     return items.sort((a, b) => {
-      const dayA = DAY_ORDER.indexOf(a.day);
-      const dayB = DAY_ORDER.indexOf(b.day);
+      const dayA = scheduleDayIndex(a.day);
+      const dayB = scheduleDayIndex(b.day);
       if (dayA !== dayB) return dayA - dayB;
       return (a.time || '').localeCompare(b.time || '');
     });
@@ -166,11 +173,12 @@ export default function StudentTuition() {
   // Extra fees for this student
   const myExtraFees = useMemo(() => {
     if (!student) return [];
-    return extraFees.map(fee => {
+    const classIds = myEnrollments.map(enrollment => enrollment.classId);
+    return extraFees.filter(fee => feeAppliesToStudent(fee, student, classIds)).map(fee => {
       const payment = extraFeePayments.find(p => p.feeId === fee.id && p.studentId === student.id);
-      return { ...fee, paid: payment?.paid || false };
+      return { ...fee, amount: payment?.amount ?? fee.amount, paid: payment?.paid || false };
     });
-  }, [extraFees, extraFeePayments, student]);
+  }, [extraFees, extraFeePayments, student, myEnrollments]);
 
   const formatMoney = (v) => new Intl.NumberFormat('vi-VN').format(v) + 'đ';
 
@@ -221,11 +229,13 @@ export default function StudentTuition() {
           </button>
         </header>
         <div className="student-body">
-          <div className="empty-state" style={{ marginTop: 80 }}>
+          {profileRequest.loading || profileRequest.error ? (
+            <RequestState requests={[profileRequest]} loadingText="Đang tải hồ sơ…" errorText="Không thể tải hồ sơ." />
+          ) : <div className="empty-state" style={{ marginTop: 80 }}>
             <HiOutlineExclamation style={{ fontSize: '3rem' }} />
             <h3>Không tìm thấy thông tin học sinh</h3>
             <p>Tài khoản chưa được liên kết với hồ sơ học sinh nào.</p>
-          </div>
+          </div>}
         </div>
       </div>
     );
@@ -331,8 +341,138 @@ export default function StudentTuition() {
         </div>
 
         {/* === TAB: Học phí === */}
-        {activeTab === 'tuition' && (
+        {activeTab === 'tuition' && (tuitionRequests.some(request => request.loading || request.error) ? (
+          <RequestState requests={tuitionRequests} loadingText="Đang tải học phí…" errorText="Không thể tải học phí." />
+        ) : (
           <>
+            {nextUnpaidMonth && (
+              <section className="student-payment-due" aria-labelledby="student-due-title">
+                <div>
+                  <h3 id="student-due-title">Còn phải đóng</h3>
+                  <p>{MONTH_NAMES[nextUnpaidMonth.month - 1]}/{nextUnpaidMonth.year}</p>
+                </div>
+                <strong>{formatMoney(tuitionAmount)}</strong>
+                <button type="button" className="btn btn-primary" aria-expanded={showTuitionPayment}
+                  aria-controls="student-tuition-payment" onClick={() => setShowTuitionPayment(open => !open)}>
+                  <HiOutlineQrcode aria-hidden="true" /> {showTuitionPayment ? 'Ẩn mã QR' : 'Thanh toán'}
+                </button>
+              </section>
+            )}
+            {!paymentConfig && !showTuitionPayment && myExtraFees.some(fee => !fee.paid) && (
+              <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
+            )}
+            <div id="student-tuition-payment" className="student-tuition-payment" hidden={!showTuitionPayment || !nextUnpaidMonth}>
+              {nextUnpaidMonth && showTuitionPayment && !paymentConfig && (
+                <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
+              )}
+              {nextUnpaidMonth && showTuitionPayment && paymentConfig && (() => {
+                return (
+                  <div style={{
+                    background: 'var(--bg-card)',
+                    border: '1px solid rgb(var(--brand-rgb) / 0.2)',
+                    borderRadius: 16, overflow: 'hidden',
+                    boxShadow: 'var(--shadow-md)',
+                  }}>
+                    {/* Header */}
+                    <div style={{
+                      padding: '16px 20px',
+                      background: 'var(--bg-card-hover)',
+                      borderBottom: '1px solid var(--border-color)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <HiOutlineCash /> Thanh toán học phí
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {MONTH_NAMES[nextUnpaidMonth.month - 1]} {nextUnpaidMonth.year}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(tuitionAmount)}</div>
+                        <button onClick={paymentRequest.refetch}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
+                          <HiOutlineRefresh /> Kiểm tra
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Body: QR + Info side by side */}
+                    <div style={{ padding: '20px', display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
+                      {/* QR */}
+                      <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                        <div style={{
+                          padding: 8, background: '#fff', borderRadius: 12,
+                          boxShadow: 'var(--shadow-sm)',
+                          display: 'inline-block',
+                        }}>
+                          <img src={qrUrl} alt="QR" style={{ width: 160, height: 160, display: 'block', borderRadius: 6 }} />
+                        </div>
+                        <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: 6 }}>Quét bằng app ngân hàng</div>
+                      </div>
+
+                      {/* Bank details */}
+                      <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {[
+                          { label: 'Ngân hàng', value: paymentConfig.bankName, icon: '🏦' },
+                          { label: 'Số TK', value: paymentConfig.bankAccount, icon: '📋' },
+                          { label: 'Chủ TK', value: paymentConfig.beneficiary, icon: '👤' },
+                        ].map((r, i) => (
+                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: '0.8rem' }}>{r.icon}</span>
+                            <div>
+                              <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>{r.label}</div>
+                              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>{r.value}</div>
+                            </div>
+                          </div>
+                        ))}
+
+                        {/* Transfer content */}
+                        <div style={{
+                          marginTop: 4, padding: '8px 12px', borderRadius: 8,
+                          background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
+                        }}>
+                          <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600, marginBottom: 4 }}>
+                            Nội dung CK
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5 }}>{paymentCode}</span>
+                            <button onClick={() => copyToClipboard(paymentCode)}
+                              style={{
+                                background: 'var(--bg-secondary)', border: 'none', color: 'var(--brand)',
+                                cursor: 'pointer', padding: '4px 10px', borderRadius: 6,
+                                fontSize: '0.72rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3,
+                                transition: 'all 0.2s',
+                              }}>
+                              <HiOutlineClipboard /> {copied ? '✓' : 'Copy'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Action buttons — mobile only */}
+                    <div className="mobile-only" style={{ padding: '0 20px 16px', display: 'flex', gap: 10 }}>
+                      <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: tuitionAmount, tn: paymentCode, bn: paymentConfig.beneficiary })} style={{
+                        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                        padding: '12px 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
+                        background: 'var(--brand)', color: 'white',
+                        fontWeight: 700, fontSize: '0.88rem',
+                        boxShadow: '0 4px 12px rgb(var(--brand-rgb) / 0.4)',
+                      }}>
+                        🏦 Mở app ngân hàng
+                      </button>
+                    </div>
+
+                    <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
+                      Ghi đúng nội dung CK để hệ thống tự động xác nhận
+                    </div>
+                  </div>
+                );
+              })()}
+
+            </div>
+
             {/* Summary */}
             <div className="student-summary">
               <div className="summary-item" style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 'var(--radius-md)' }}>
@@ -342,158 +482,21 @@ export default function StudentTuition() {
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng đã đóng</div>
                 </div>
               </div>
-              <div className="summary-item" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 'var(--radius-md)' }}>
-                <HiOutlineExclamation className="icon" style={{ color: 'var(--accent-red)' }} />
+              <div className={`summary-item ${dueMonths.length ? 'student-summary-overdue' : 'student-summary-neutral'}`}>
+                <HiOutlineExclamation className="icon" />
                 <div>
-                  <div className="count" style={{ color: 'var(--accent-red)' }}>{unpaidMonths}</div>
-                  <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng chưa đóng</div>
+                  <div className="count">{dueMonths.length}</div>
+                  <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng còn phải đóng</div>
                 </div>
               </div>
-              <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+              {!nextUnpaidMonth && <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
                 <HiOutlineCash className="icon" style={{ color: 'var(--brand)' }} />
                 <div>
                   <div className="count" style={{ color: 'var(--brand)' }}>{formatMoney(tuitionAmount)}</div>
-                  <div className="text" style={{ color: 'var(--text-muted)' }}>Học phí / tháng</div>
+                  <div className="text" style={{ color: 'var(--text-muted)' }}>Học phí tháng này</div>
                 </div>
-              </div>
+              </div>}
             </div>
-
-            {/* Payment Timeline */}
-            <div className="payment-timeline">
-              <h3><HiOutlineCalendar /> Tiến trình học phí</h3>
-              <div className="months-grid">
-                {months.map((m, i) => {
-                  const paid = isPaid(m.month, m.year);
-                  const isFuture = m.type === 'future';
-                  const cls = isFuture ? 'future' : paid ? 'paid' : 'unpaid';
-
-                  return (
-                    <div key={i} className={`month-cell ${cls}`}>
-                      <div className="month-name">
-                        {MONTH_NAMES[m.month - 1]} {m.year !== currentYear ? m.year : ''}
-                      </div>
-                      <div className="month-status">
-                        {isFuture ? (
-                          <>— Chưa đến</>
-                        ) : paid ? (
-                          <><HiOutlineCheck /> Đã đóng</>
-                        ) : (
-                          <><HiOutlineExclamation /> Chưa đóng</>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* QR Code Payment - SePay */}
-            {nextUnpaidMonth && paymentConfig && (() => {
-              const deepLink = `https://dl.vietqr.io/pay?app=${paymentConfig.bankName.toLowerCase()}&ba=${paymentConfig.bankAccount}&am=${tuitionAmount}&addinfo=${encodeURIComponent(paymentCode)}`;
-              return (
-                <div style={{
-                  background: 'var(--bg-card)',
-                  border: '1px solid rgb(var(--brand-rgb) / 0.2)',
-                  borderRadius: 16, overflow: 'hidden',
-                  boxShadow: 'var(--shadow-md)',
-                }}>
-                  {/* Header */}
-                  <div style={{
-                    padding: '16px 20px',
-                    background: 'var(--bg-card-hover)',
-                    borderBottom: '1px solid var(--border-color)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <HiOutlineCash /> Thanh toán học phí
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                        {MONTH_NAMES[nextUnpaidMonth.month - 1]} {nextUnpaidMonth.year}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(tuitionAmount)}</div>
-                      <button onClick={() => refetchPayments.call ? refetchPayments() : null}
-                        style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
-                        <HiOutlineRefresh /> Kiểm tra
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Body: QR + Info side by side */}
-                  <div style={{ padding: '20px', display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
-                    {/* QR */}
-                    <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                      <div style={{
-                        padding: 8, background: '#fff', borderRadius: 12,
-                        boxShadow: 'var(--shadow-sm)',
-                        display: 'inline-block',
-                      }}>
-                        <img src={qrUrl} alt="QR" style={{ width: 160, height: 160, display: 'block', borderRadius: 6 }} />
-                      </div>
-                      <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: 6 }}>Quét bằng app ngân hàng</div>
-                    </div>
-
-                    {/* Bank details */}
-                    <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      {[
-                        { label: 'Ngân hàng', value: paymentConfig.bankName, icon: '🏦' },
-                        { label: 'Số TK', value: paymentConfig.bankAccount, icon: '📋' },
-                        { label: 'Chủ TK', value: paymentConfig.beneficiary, icon: '👤' },
-                      ].map((r, i) => (
-                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: '0.8rem' }}>{r.icon}</span>
-                          <div>
-                            <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>{r.label}</div>
-                            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>{r.value}</div>
-                          </div>
-                        </div>
-                      ))}
-
-                      {/* Transfer content */}
-                      <div style={{
-                        marginTop: 4, padding: '8px 12px', borderRadius: 8,
-                        background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
-                      }}>
-                        <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600, marginBottom: 4 }}>
-                          Nội dung CK
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5 }}>{paymentCode}</span>
-                          <button onClick={() => copyToClipboard(paymentCode)}
-                            style={{
-                              background: 'var(--bg-secondary)', border: 'none', color: 'var(--brand)',
-                              cursor: 'pointer', padding: '4px 10px', borderRadius: 6,
-                              fontSize: '0.72rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3,
-                              transition: 'all 0.2s',
-                            }}>
-                            <HiOutlineClipboard /> {copied ? '✓' : 'Copy'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Action buttons — mobile only */}
-                  <div className="mobile-only" style={{ padding: '0 20px 16px', display: 'flex', gap: 10 }}>
-                    <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: tuitionAmount, tn: paymentCode, bn: paymentConfig.beneficiary })} style={{
-                      flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                      padding: '12px 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                      background: 'var(--brand)', color: 'white',
-                      fontWeight: 700, fontSize: '0.88rem',
-                      boxShadow: '0 4px 12px rgb(var(--brand-rgb) / 0.4)',
-                    }}>
-                      🏦 Mở app ngân hàng
-                    </button>
-                  </div>
-
-                  <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
-                    Ghi đúng nội dung CK để hệ thống tự động xác nhận
-                  </div>
-                </div>
-              );
-            })()}
 
             {!nextUnpaidMonth && (
               <div style={{
@@ -517,9 +520,6 @@ export default function StudentTuition() {
                     const feePayCode = user?.username ? `EH ${user.username.toUpperCase()} PHI${shortId}` : '';
                     const feeQrUrl = paymentConfig && !fee.paid
                       ? `https://qr.sepay.vn/img?acc=${paymentConfig.bankAccount}&bank=${paymentConfig.bankName}&amount=${fee.amount}&des=${encodeURIComponent(feePayCode)}`
-                      : '';
-                    const feeDeepLink = paymentConfig && !fee.paid
-                      ? `https://dl.vietqr.io/pay?app=${paymentConfig.bankName.toLowerCase()}&ba=${paymentConfig.bankAccount}&am=${fee.amount}&addinfo=${encodeURIComponent(feePayCode)}`
                       : '';
 
                     if (fee.paid) {
@@ -594,11 +594,43 @@ export default function StudentTuition() {
                 </div>
               </div>
             )}
+            {/* Payment Timeline */}
+            <div className="payment-timeline">
+              <h3><HiOutlineCalendar /> Tiến trình học phí</h3>
+              <div className="months-grid">
+                {tuitionMonths.map(m => {
+                  const isFuture = m.type === 'future';
+                  const cls = isFuture ? 'future' : m.status;
+
+                  return (
+                    <div key={`${m.month}-${m.year}`} className={`month-cell ${cls}`}>
+                      <div className="month-name">
+                        {MONTH_NAMES[m.month - 1]} {m.year !== currentYear ? m.year : ''}
+                      </div>
+                      <div className="month-status">
+                        {isFuture ? (
+                          <>— Chưa đến</>
+                        ) : m.status === 'paid' ? (
+                          <><HiOutlineCheck /> Đã đóng đủ</>
+                        ) : m.status === 'partial' ? (
+                          <>Đóng một phần · còn {formatMoney(m.remaining)}</>
+                        ) : (
+                          <><HiOutlineExclamation /> Chưa đóng</>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
           </>
-        )}
+        ))}
 
         {/* === TAB: Lịch học === */}
-        {activeTab === 'schedule' && (
+        {activeTab === 'schedule' && (scheduleRequests.some(request => request.loading || request.error) ? (
+          <RequestState requests={scheduleRequests} loadingText="Đang tải lịch học…" errorText="Không thể tải lịch học." />
+        ) : (
           <>
             {myClasses.length === 0 ? (
               <div className="empty-state" style={{ marginTop: 40 }}>
@@ -647,7 +679,7 @@ export default function StudentTuition() {
                         const cls = classes.find(c => c.id === sch.classId);
                         return (
                           <div key={i} className="stu-schedule-item">
-                            <div className="stu-schedule-day">{DAY_NAMES[sch.day] || sch.day}</div>
+                            <div className="stu-schedule-day">{scheduleDay(sch.day)}</div>
                             <div className="stu-schedule-info">
                               <div className="stu-schedule-time">{sch.time || '—'}</div>
                               <div className="stu-schedule-class">{cls?.name || '—'}</div>
@@ -663,7 +695,7 @@ export default function StudentTuition() {
               </>
             )}
           </>
-        )}
+        ))}
       </div>
 
       {/* Contact footer */}
