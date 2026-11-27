@@ -3,6 +3,7 @@ import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
 import { CLASS_LEVELS, getLevelInfo, getPaymentInfo } from '../utils/data';
+import { normalizeSearchText } from '../utils/text';
 import { HiOutlinePlus, HiOutlineTrash, HiOutlineUserGroup, HiOutlineSearch } from 'react-icons/hi';
 
 export default function Enrollment() {
@@ -18,9 +19,10 @@ export default function Enrollment() {
   const enrolledStudentIds = enrollments.filter(e => e.classId === selectedClass).map(e => e.studentId);
   const enrolledStudents = students.filter(s => enrolledStudentIds.includes(s.id));
 
+  const nameQuery = normalizeSearchText(search);
   const availableStudents = students.filter(s => {
     const notEnrolled = !enrolledStudentIds.includes(s.id);
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase());
+    const matchSearch = normalizeSearchText(s.name).includes(nameQuery);
     return notEnrolled && matchSearch && s.status === 'active';
   });
 
@@ -99,7 +101,7 @@ export default function Enrollment() {
                 <span><HiOutlineUserGroup style={{ verticalAlign: 'middle' }} /> {enrolledStudentIds.length}/{selectedClassObj.capacity}</span>
               </div>
             </div>
-            <div style={{ marginTop: 12, height: 6, background: 'rgba(255,255,255,0.06)', borderRadius: 3, overflow: 'hidden' }}>
+            <div style={{ marginTop: 12, height: 6, background: 'var(--border-color)', borderRadius: 3, overflow: 'hidden' }}>
               <div style={{
                 height: '100%',
                 width: `${selectedClassObj.capacity > 0 ? Math.round((enrolledStudentIds.length / selectedClassObj.capacity) * 100) : 0}%`,

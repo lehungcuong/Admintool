@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
 import { CLASS_LEVELS, getLevelInfo } from '../utils/data';
+import { normalizeSearchText } from '../utils/text';
 import {
   HiOutlineCash, HiOutlineCheck, HiOutlineExclamation, HiOutlineSearch,
   HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlinePlus, HiOutlineTrash,
@@ -47,11 +48,14 @@ export default function Tuition() {
   const [selectedFee, setSelectedFee] = useState(null);
 
   const activeStudents = students.filter(s => s.status === 'active');
+  const nameQuery = normalizeSearchText(search);
+  const phoneQuery = search.trim();
+  const matchesSearch = student =>
+    normalizeSearchText(student.name).includes(nameQuery) || (student.phone || '').includes(phoneQuery);
 
   const filtered = activeStudents.filter(s => {
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) || (s.phone || '').includes(search);
     const matchLevel = filterLevel === 'all' || s.level === filterLevel;
-    return matchSearch && matchLevel;
+    return matchLevel && matchesSearch(s);
   });
 
   // === TUITION HELPERS ===
@@ -220,14 +224,9 @@ export default function Tuition() {
     return targets;
   };
 
-  const feeStudents = useMemo(() => {
-    if (!selectedFee) return [];
-    const fee = extraFees.find(f => f.id === selectedFee);
-    return getTargetStudents(fee).filter(s => {
-      const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) || (s.phone || '').includes(search);
-      return matchSearch;
-    });
-  }, [selectedFee, activeStudents, enrollments, extraFees, search]);
+  const feeStudents = selectedFee
+    ? getTargetStudents(extraFees.find(f => f.id === selectedFee)).filter(matchesSearch)
+    : [];
 
   const feePaidCount = selectedFee ? feeStudents.filter(s => getEfpStatus(selectedFee, s.id)).length : 0;
   const feeUnpaidCount = selectedFee ? feeStudents.length - feePaidCount : 0;
@@ -248,8 +247,8 @@ export default function Tuition() {
           onClick={() => setActiveTab('tuition')}
           style={{
             flex: 1, padding: '10px 16px', border: 'none', borderRadius: 10,
-            background: activeTab === 'tuition' ? 'linear-gradient(135deg, rgba(79,140,255,0.12), rgba(168,85,247,0.08))' : 'transparent',
-            color: activeTab === 'tuition' ? 'var(--accent-blue)' : 'var(--text-muted)',
+            background: activeTab === 'tuition' ? 'var(--brand-soft)' : 'transparent',
+            color: activeTab === 'tuition' ? 'var(--brand)' : 'var(--text-muted)',
             fontFamily: 'inherit', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer',
             transition: 'all 0.2s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
           }}
@@ -260,8 +259,8 @@ export default function Tuition() {
           onClick={() => setActiveTab('extra')}
           style={{
             flex: 1, padding: '10px 16px', border: 'none', borderRadius: 10,
-            background: activeTab === 'extra' ? 'linear-gradient(135deg, rgba(79,140,255,0.12), rgba(168,85,247,0.08))' : 'transparent',
-            color: activeTab === 'extra' ? 'var(--accent-blue)' : 'var(--text-muted)',
+            background: activeTab === 'extra' ? 'var(--brand-soft)' : 'transparent',
+            color: activeTab === 'extra' ? 'var(--brand)' : 'var(--text-muted)',
             fontFamily: 'inherit', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer',
             transition: 'all 0.2s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
           }}
@@ -287,7 +286,7 @@ export default function Tuition() {
               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>
                 Năm {selectedYear}
                 {selectedMonth === currentMonth && selectedYear === currentYear && (
-                  <span style={{ marginLeft: 8, color: 'var(--accent-blue)', fontWeight: 600 }}>• Tháng hiện tại</span>
+                  <span style={{ marginLeft: 8, color: 'var(--brand)', fontWeight: 600 }}>• Tháng hiện tại</span>
                 )}
               </div>
             </div>
@@ -301,10 +300,10 @@ export default function Tuition() {
               borderRadius: 'var(--radius-md)', padding: '14px 18px',
               display: 'flex', alignItems: 'center', gap: 12,
             }}>
-              <HiOutlineCheck style={{ fontSize: '1.5rem', color: '#22c55e' }} />
+              <HiOutlineCheck style={{ fontSize: '1.5rem', color: 'var(--accent-green)' }} />
               <div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: '#22c55e' }}>{paidCount}</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đã đóng {partialCount > 0 && <span style={{ color: '#f59e0b' }}>({partialCount} 1 phần)</span>}</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--accent-green)' }}>{paidCount}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Đã đóng {partialCount > 0 && <span style={{ color: 'var(--accent-amber)' }}>({partialCount} 1 phần)</span>}</div>
               </div>
             </div>
             <div style={{
@@ -312,18 +311,18 @@ export default function Tuition() {
               borderRadius: 'var(--radius-md)', padding: '14px 18px',
               display: 'flex', alignItems: 'center', gap: 12,
             }}>
-              <HiOutlineExclamation style={{ fontSize: '1.5rem', color: '#ef4444' }} />
+              <HiOutlineExclamation style={{ fontSize: '1.5rem', color: 'var(--accent-red)' }} />
               <div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: '#ef4444' }}>{unpaidCount}</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--accent-red)' }}>{unpaidCount}</div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Chưa đóng</div>
               </div>
             </div>
             <div style={{
-              background: 'rgba(79,140,255,0.08)', border: '1px solid rgba(79,140,255,0.2)',
+              background: 'rgb(var(--brand-rgb) / 0.08)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
               borderRadius: 'var(--radius-md)', padding: '14px 18px',
               display: 'flex', alignItems: 'center', gap: 12,
             }}>
-              <HiOutlineCash style={{ fontSize: '1.5rem', color: '#4f8cff' }} />
+              <HiOutlineCash style={{ fontSize: '1.5rem', color: 'var(--brand)' }} />
               <div>
                 <div style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                   {filtered.length > 0 ? Math.round((paidCount / filtered.length) * 100) : 0}%
@@ -371,7 +370,7 @@ export default function Tuition() {
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     background: 'var(--bg-card)', border: '1px solid var(--border-color)',
                     borderRadius: 'var(--radius-md)', padding: '12px 18px',
-                    borderLeft: status === 'paid' ? '4px solid #22c55e' : status === 'partial' ? '4px solid #f59e0b' : overdue >= 3 ? '4px solid #ef4444' : overdue >= 2 ? '4px solid #f97316' : '4px solid rgba(255,255,255,0.06)',
+                    borderLeft: status === 'paid' ? '4px solid var(--accent-green)' : status === 'partial' ? '4px solid var(--accent-amber)' : overdue >= 3 ? '4px solid var(--accent-red)' : overdue >= 2 ? '4px solid var(--brand)' : '4px solid var(--border-color)',
                     transition: 'all 0.2s ease',
                   }}
                 >
@@ -411,7 +410,7 @@ export default function Tuition() {
                           }}
                           style={{
                             cursor: 'pointer',
-                            color: overrides[`${selectedMonth}-${selectedYear}`] != null ? '#f59e0b' : 'inherit',
+                            color: overrides[`${selectedMonth}-${selectedYear}`] != null ? 'var(--accent-amber)' : 'inherit',
                             textDecoration: 'underline dotted',
                           }}
                           title="Click để thay đổi học phí tháng này"
@@ -428,7 +427,7 @@ export default function Tuition() {
                     {status === 'partial' && payment && (
                       <div style={{
                         padding: '4px 10px', borderRadius: 12, fontSize: '0.72rem', fontWeight: 700,
-                        background: 'rgba(245,158,11,0.12)', color: '#f59e0b',
+                        background: 'rgba(245,158,11,0.12)', color: 'var(--accent-amber)',
                       }}>
                         {formatMoney(payment.amount)}/{formatMoney(payment.expectedAmount)}
                         {payment.note && <span style={{ marginLeft: 4, fontWeight: 400 }}>• {payment.note}</span>}
@@ -442,7 +441,7 @@ export default function Tuition() {
                         padding: '4px 10px', borderRadius: 12,
                         fontSize: '0.72rem', fontWeight: 700,
                         background: overdue >= 3 ? 'rgba(239,68,68,0.12)' : 'rgba(249,115,22,0.12)',
-                        color: overdue >= 3 ? '#ef4444' : '#f97316',
+                        color: overdue >= 3 ? 'var(--accent-red)' : 'var(--brand)',
                       }}>
                         <HiOutlineExclamation />
                         Nợ {overdue} tháng
@@ -461,7 +460,7 @@ export default function Tuition() {
                         transition: 'all 0.2s ease',
                         border: 'none',
                         background: status === 'paid' ? 'rgba(34,197,94,0.15)' : status === 'partial' ? 'rgba(245,158,11,0.15)' : 'rgba(239,68,68,0.1)',
-                        color: status === 'paid' ? '#22c55e' : status === 'partial' ? '#f59e0b' : '#ef4444',
+                        color: status === 'paid' ? 'var(--accent-green)' : status === 'partial' ? 'var(--accent-amber)' : 'var(--accent-red)',
                         opacity: isFuture ? 0.4 : 1,
                         minWidth: 130,
                         justifyContent: 'center',
@@ -503,12 +502,12 @@ export default function Tuition() {
               </div>
               <div style={{
                 width: '100%', height: 8, borderRadius: 4,
-                background: 'rgba(255,255,255,0.05)', overflow: 'hidden',
+                background: 'var(--bg-glass)', overflow: 'hidden',
               }}>
                 <div style={{
                   width: `${filtered.length > 0 ? (paidCount / filtered.length) * 100 : 0}%`,
                   height: '100%', borderRadius: 4,
-                  background: paidCount === filtered.length ? '#22c55e' : 'linear-gradient(90deg, #4f8cff, #a855f7)',
+                  background: paidCount === filtered.length ? 'var(--accent-green)' : 'var(--brand)',
                   transition: 'width 0.5s ease',
                 }} />
               </div>
@@ -546,8 +545,8 @@ export default function Tuition() {
                   key={fee.id}
                   onClick={() => setSelectedFee(isSelected ? null : fee.id)}
                   style={{
-                    background: isSelected ? 'rgba(79,140,255,0.08)' : 'var(--bg-card)',
-                    border: `1px solid ${isSelected ? 'rgba(79,140,255,0.3)' : 'var(--border-color)'}`,
+                    background: isSelected ? 'rgb(var(--brand-rgb) / 0.08)' : 'var(--bg-card)',
+                    border: `1px solid ${isSelected ? 'rgb(var(--brand-rgb) / 0.3)' : 'var(--border-color)'}`,
                     borderRadius: 'var(--radius-md)', padding: '14px 18px',
                     cursor: 'pointer', transition: 'all 0.2s ease',
                     position: 'relative',
@@ -556,7 +555,7 @@ export default function Tuition() {
                   <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4, fontSize: '0.9rem' }}>
                     {fee.name}
                   </div>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--accent-blue)', marginBottom: 8 }}>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--brand)', marginBottom: 8 }}>
                     {formatMoney(fee.amount)}
                   </div>
                   {fee.description && (
@@ -564,16 +563,16 @@ export default function Tuition() {
                   )}
                   {/* Target badge */}
                   <div style={{ fontSize: '0.72rem', marginBottom: 8 }}>
-                    {fee.appliesTo === 'all' && <span style={{ padding: '2px 8px', borderRadius: 6, background: 'rgba(79,140,255,0.1)', color: '#4f8cff' }}>Tất cả HS</span>}
-                    {fee.appliesTo === 'level' && <span style={{ padding: '2px 8px', borderRadius: 6, background: 'rgba(168,85,247,0.1)', color: '#a855f7' }}>{getLevelInfo(fee.targetLevel).name}</span>}
-                    {fee.appliesTo === 'class' && <span style={{ padding: '2px 8px', borderRadius: 6, background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>Lớp {classes.find(c => c.id === fee.targetClassId)?.name || '...'}</span>}
+                    {fee.appliesTo === 'all' && <span style={{ padding: '2px 8px', borderRadius: 6, background: 'rgb(var(--brand-rgb) / 0.1)', color: 'var(--brand)' }}>Tất cả HS</span>}
+                    {fee.appliesTo === 'level' && <span className={`badge badge-${fee.targetLevel}`}>{getLevelInfo(fee.targetLevel).name}</span>}
+                    {fee.appliesTo === 'class' && <span style={{ padding: '2px 8px', borderRadius: 6, background: 'rgba(245,158,11,0.1)', color: 'var(--accent-amber)' }}>Lớp {classes.find(c => c.id === fee.targetClassId)?.name || '...'}</span>}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                     {fPaid}/{fTotal} đã đóng
                   </div>
                   {/* Progress mini */}
-                  <div style={{ marginTop: 8, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-                    <div style={{ width: `${fTotal > 0 ? (fPaid / fTotal) * 100 : 0}%`, height: '100%', borderRadius: 2, background: fPaid === fTotal ? '#22c55e' : '#4f8cff', transition: 'width 0.3s' }} />
+                  <div style={{ marginTop: 8, height: 4, borderRadius: 2, background: 'var(--border-color)', overflow: 'hidden' }}>
+                    <div style={{ width: `${fTotal > 0 ? (fPaid / fTotal) * 100 : 0}%`, height: '100%', borderRadius: 2, background: fPaid === fTotal ? 'var(--accent-green)' : 'var(--brand)', transition: 'width 0.3s' }} />
                   </div>
                   {/* Delete button */}
                   <button
@@ -615,7 +614,7 @@ export default function Tuition() {
                       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                       background: 'var(--bg-card)', border: '1px solid var(--border-color)',
                       borderRadius: 'var(--radius-md)', padding: '10px 16px',
-                      borderLeft: `4px solid ${paid ? '#22c55e' : 'rgba(255,255,255,0.06)'}`,
+                      borderLeft: `4px solid ${paid ? 'var(--accent-green)' : 'var(--border-color)'}`,
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <div className="avatar" style={{ width: 32, height: 32, fontSize: '0.75rem', background: level.color + '22', color: level.color }}>
@@ -632,7 +631,7 @@ export default function Tuition() {
                           padding: '6px 16px', borderRadius: 'var(--radius-sm)', border: 'none',
                           fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
                           background: paid ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.1)',
-                          color: paid ? '#22c55e' : '#ef4444',
+                          color: paid ? 'var(--accent-green)' : 'var(--accent-red)',
                           display: 'flex', alignItems: 'center', gap: 4,
                         }}
                       >
@@ -678,7 +677,7 @@ export default function Tuition() {
                   onChange={e => setPayForm(f => ({ ...f, amount: Number(e.target.value) }))}
                 />
                 {payForm.amount < payForm.expectedAmount && payForm.amount > 0 && (
-                  <span style={{ fontSize: '0.72rem', color: '#f59e0b', marginTop: 4, display: 'block' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--accent-amber)', marginTop: 4, display: 'block' }}>
                     ⚠️ Đóng 1 phần — còn thiếu {formatMoney(payForm.expectedAmount - payForm.amount)}
                   </span>
                 )}

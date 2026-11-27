@@ -9,7 +9,7 @@ import authRoutes from '../server/routes/auth.js';
 import studentsRoutes from '../server/routes/students.js';
 import paymentsRoutes from '../server/routes/payments.js';
 import { createCrudRoutes } from '../server/routes/crud.js';
-import { auth } from '../server/middleware/auth.js';
+import { auth, requireStaff } from '../server/middleware/auth.js';
 
 import Teacher from '../server/models/Teacher.js';
 import Class from '../server/models/Class.js';
@@ -201,7 +201,7 @@ app.post('/api/extra-fee-payments/toggle', auth, async (req, res) => {
 });
 
 // Set/clear tuition override for a specific month
-app.post('/api/students/:id/tuition-override', auth, async (req, res) => {
+app.post('/api/students/:id/tuition-override', auth, requireStaff, async (req, res) => {
   try {
     const { month, year, amount } = req.body;
     const Student = (await import('../server/models/Student.js')).default;

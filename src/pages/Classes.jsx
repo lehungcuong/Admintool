@@ -124,7 +124,7 @@ export default function Classes() {
               </div>
 
               {/* Capacity Bar */}
-              <div style={{ marginTop: 12, height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, overflow: 'hidden' }}>
+              <div style={{ marginTop: 12, height: 4, background: 'var(--border-color)', borderRadius: 2, overflow: 'hidden' }}>
                 <div style={{
                   height: '100%',
                   width: `${percent}%`,

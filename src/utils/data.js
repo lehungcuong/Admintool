@@ -1,14 +1,14 @@
 export const CLASS_LEVELS = [
-  { id: 'prestarter', name: 'Pre-starter', color: '#f472b6' },
-  { id: 'starters', name: 'Starters', color: '#60a5fa' },
-  { id: 'movers', name: 'Movers', color: '#34d399' },
-  { id: 'flyers', name: 'Flyers', color: '#fbbf24' },
-  { id: 'ket', name: 'KET', color: '#a78bfa' },
+  { id: 'prestarter', name: 'Pre-starter', color: '#a13770' },
+  { id: 'starters', name: 'Starters', color: '#215d9b' },
+  { id: 'movers', name: 'Movers', color: '#20745b' },
+  { id: 'flyers', name: 'Flyers', color: '#875708' },
+  { id: 'ket', name: 'KET', color: '#6848a0' },
 ];
 
 export const PAYMENT_STATUSES = [
-  { id: 'paid', name: 'Đã đóng', color: '#22c55e' },
-  { id: 'unpaid', name: 'Chưa đóng', color: '#ef4444' },
+  { id: 'paid', name: 'Đã đóng', color: '#187344' },
+  { id: 'unpaid', name: 'Chưa đóng', color: '#ae302c' },
 ];
 
 export const DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];

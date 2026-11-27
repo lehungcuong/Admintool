@@ -4,7 +4,7 @@ import api from '../utils/api';
 import { useToast } from '../components/Toast';
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlinePhone } from 'react-icons/hi';
 
-const COLORS = ['#4f8cff', '#a855f7', '#ec4899', '#22c55e', '#f97316', '#06b6d4'];
+const COLORS = ['#215d9b', '#6848a0', '#a13770', '#187344', '#bd4212', '#1c6875'];
 
 export default function Teachers() {
   const [teachers, setTeachers, { refetch }] = useApi('/teachers');

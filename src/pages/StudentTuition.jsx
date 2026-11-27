@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { getLevelInfo } from '../utils/data';
@@ -6,8 +6,8 @@ import api from '../utils/api';
 import { useToast } from '../components/Toast';
 
 import {
-  HiOutlineSparkles, HiOutlineLogout, HiOutlineCheck,
-  HiOutlineExclamation, HiOutlineCash, HiOutlinePhone,
+  HiOutlineLibrary, HiOutlineLogout, HiOutlineCheck,
+  HiOutlineExclamation, HiOutlineCash, HiOutlinePhone, HiOutlinePencil,
   HiOutlineAcademicCap, HiOutlineCalendar, HiOutlineQrcode,
   HiOutlineClipboard, HiOutlineRefresh, HiOutlineClock,
   HiOutlineBookOpen, HiOutlineLocationMarker, HiOutlineCollection,
@@ -43,7 +43,7 @@ const VN_BANKS = [
 export default function StudentTuition() {
   const { user, logout, roleLabel } = useAuth();
   const addToast = useToast();
-  const [students, , { refetch: refetchStudents }] = useApi('/students');
+  const [students, setStudents] = useApi('/students');
   const [payments, , { refetch: refetchPayments }] = useApi('/payments');
   const [classes] = useApi('/classes');
   const [enrollments] = useApi('/enrollments');
@@ -55,6 +55,10 @@ export default function StudentTuition() {
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('tuition');
   const [bankPicker, setBankPicker] = useState(null); // null or { ba, am, addinfo }
+  const [phoneDraft, setPhoneDraft] = useState(null);
+  const [phoneError, setPhoneError] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const editPhoneButton = useRef(null);
 
   // Lấy config thanh toán (bank info)
   useEffect(() => {
@@ -175,12 +179,41 @@ export default function StudentTuition() {
     return t?.name || '—';
   };
 
+  function closePhoneEditor() {
+    setPhoneDraft(null);
+    setPhoneError('');
+    editPhoneButton.current?.focus();
+  }
+
+  async function savePhone(event) {
+    event.preventDefault();
+    if (savingPhone) return;
+    const phone = phoneDraft.trim();
+    if (phone === (student.phone || '')) {
+      closePhoneEditor();
+      return;
+    }
+
+    setPhoneError('');
+    setSavingPhone(true);
+    try {
+      const updated = await api.put(`/students/${student.id}`, { phone });
+      setStudents(current => current.map(item => item.id === updated.id ? updated : item));
+      closePhoneEditor();
+      addToast('Đã cập nhật số điện thoại!');
+    } catch (error) {
+      setPhoneError(error.message);
+    } finally {
+      setSavingPhone(false);
+    }
+  }
+
   if (!student) {
     return (
       <div className="student-page">
         <header className="student-header">
           <div className="student-header-left">
-            <img src="/logo.png" alt="Logo" style={{ width: 36, height: 36, objectFit: 'contain', borderRadius: '50%', background: '#fff', padding: 2 }} />
+            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
             <h2>Anh Ngữ Phúc Ngôn</h2>
           </div>
           <button className="logout-btn" onClick={logout}>
@@ -203,7 +236,7 @@ export default function StudentTuition() {
       {/* Header */}
       <header className="student-header">
         <div className="student-header-left">
-          <img src="/logo.png" alt="Logo" style={{ width: 36, height: 36, objectFit: 'contain', borderRadius: '50%', background: '#fff', padding: 2 }} />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
           <h2>Anh Ngữ Phúc Ngôn</h2>
         </div>
         <div className="student-header-right">
@@ -228,35 +261,56 @@ export default function StudentTuition() {
           <div className="student-details">
             <h2>{student.name}</h2>
             <div className="student-meta">
-              {student.phone ? (
-                <span style={{ cursor: 'pointer' }} onClick={async () => {
-                  const input = prompt('Cập nhật số điện thoại:', student.phone);
-                  if (input === null || input === student.phone) return;
-                  try {
-                    await api.put(`/students/${student.id}`, { phone: input });
-                    addToast('Đã cập nhật số điện thoại!');
-                    refetchStudents();
-                  } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
-                }} title="Click để sửa SĐT">
-                  <HiOutlinePhone /> {student.phone} ✎
-                </span>
-              ) : (
-                <span style={{ cursor: 'pointer', color: 'var(--accent-blue)' }} onClick={async () => {
-                  const input = prompt('Nhập số điện thoại:');
-                  if (!input) return;
-                  try {
-                    await api.put(`/students/${student.id}`, { phone: input });
-                    addToast('Đã cập nhật số điện thoại!');
-                    refetchStudents();
-                  } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
-                }} title="Thêm SĐT">
-                  <HiOutlinePhone /> Thêm SĐT
-                </span>
-              )}
+              <button
+                ref={editPhoneButton}
+                type="button"
+                className="student-phone-button"
+                aria-label={student.phone ? `Sửa số điện thoại ${student.phone}` : 'Thêm số điện thoại'}
+                aria-expanded={phoneDraft !== null}
+                onClick={() => {
+                  if (savingPhone) return;
+                  if (phoneDraft !== null) closePhoneEditor();
+                  else setPhoneDraft(student.phone || '');
+                }}
+              >
+                <HiOutlinePhone aria-hidden="true" /> {student.phone || 'Thêm số điện thoại'}
+                <HiOutlinePencil aria-hidden="true" />
+              </button>
               <span><HiOutlineAcademicCap style={{ color: level.color }} /> {level.name}</span>
               {student.dob && <span><HiOutlineCalendar /> {student.dob}</span>}
               {myClasses.length > 0 && <span><HiOutlineBookOpen /> {myClasses.map(c => c.name).join(', ')}</span>}
             </div>
+            {phoneDraft !== null && (
+              <form className="student-phone-editor" aria-busy={savingPhone} onSubmit={savePhone}>
+                <div className="form-group">
+                  <label htmlFor="student-phone">Số điện thoại</label>
+                  <div className="student-phone-fields">
+                    <input
+                      id="student-phone"
+                      className={`form-input ${phoneError ? 'input-error' : ''}`}
+                      type="tel"
+                      autoComplete="tel-national"
+                      autoFocus
+                      value={phoneDraft}
+                      readOnly={savingPhone}
+                      aria-invalid={Boolean(phoneError)}
+                      aria-describedby={phoneError ? 'student-phone-error' : undefined}
+                      onChange={event => {
+                        setPhoneDraft(event.target.value);
+                        setPhoneError('');
+                      }}
+                    />
+                    <button className="btn btn-primary btn-sm" disabled={savingPhone} type="submit">
+                      {savingPhone ? 'Đang lưu…' : 'Lưu'}
+                    </button>
+                    <button className="btn btn-secondary btn-sm" disabled={savingPhone} type="button" onClick={closePhoneEditor}>
+                      Hủy
+                    </button>
+                  </div>
+                  {phoneError && <span className="error-text" id="student-phone-error" role="alert">{phoneError}</span>}
+                </div>
+              </form>
+            )}
           </div>
         </div>
 
@@ -282,23 +336,23 @@ export default function StudentTuition() {
             {/* Summary */}
             <div className="student-summary">
               <div className="summary-item" style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 'var(--radius-md)' }}>
-                <HiOutlineCheck className="icon" style={{ color: '#22c55e' }} />
+                <HiOutlineCheck className="icon" style={{ color: 'var(--accent-green)' }} />
                 <div>
-                  <div className="count" style={{ color: '#22c55e' }}>{paidMonths}</div>
+                  <div className="count" style={{ color: 'var(--accent-green)' }}>{paidMonths}</div>
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng đã đóng</div>
                 </div>
               </div>
               <div className="summary-item" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 'var(--radius-md)' }}>
-                <HiOutlineExclamation className="icon" style={{ color: '#ef4444' }} />
+                <HiOutlineExclamation className="icon" style={{ color: 'var(--accent-red)' }} />
                 <div>
-                  <div className="count" style={{ color: '#ef4444' }}>{unpaidMonths}</div>
+                  <div className="count" style={{ color: 'var(--accent-red)' }}>{unpaidMonths}</div>
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng chưa đóng</div>
                 </div>
               </div>
-              <div className="summary-item" style={{ background: 'rgba(79,140,255,0.08)', border: '1px solid rgba(79,140,255,0.2)', borderRadius: 'var(--radius-md)' }}>
-                <HiOutlineCash className="icon" style={{ color: 'var(--accent-blue)' }} />
+              <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+                <HiOutlineCash className="icon" style={{ color: 'var(--brand)' }} />
                 <div>
-                  <div className="count" style={{ color: 'var(--accent-blue)' }}>{formatMoney(tuitionAmount)}</div>
+                  <div className="count" style={{ color: 'var(--brand)' }}>{formatMoney(tuitionAmount)}</div>
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Học phí / tháng</div>
                 </div>
               </div>
@@ -338,30 +392,30 @@ export default function StudentTuition() {
               const deepLink = `https://dl.vietqr.io/pay?app=${paymentConfig.bankName.toLowerCase()}&ba=${paymentConfig.bankAccount}&am=${tuitionAmount}&addinfo=${encodeURIComponent(paymentCode)}`;
               return (
                 <div style={{
-                  background: 'linear-gradient(145deg, rgba(30,35,60,0.95), rgba(20,24,45,0.98))',
-                  border: '1px solid rgba(99,102,241,0.2)',
+                  background: 'var(--bg-card)',
+                  border: '1px solid rgb(var(--brand-rgb) / 0.2)',
                   borderRadius: 16, overflow: 'hidden',
-                  boxShadow: '0 4px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05)',
+                  boxShadow: 'var(--shadow-md)',
                 }}>
                   {/* Header */}
                   <div style={{
                     padding: '16px 20px',
-                    background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(79,140,255,0.06))',
-                    borderBottom: '1px solid rgba(255,255,255,0.06)',
+                    background: 'var(--bg-card-hover)',
+                    borderBottom: '1px solid var(--border-color)',
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   }}>
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                         <HiOutlineCash /> Thanh toán học phí
                       </div>
-                      <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
                         {MONTH_NAMES[nextUnpaidMonth.month - 1]} {nextUnpaidMonth.year}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.2rem', color: '#fff' }}>{formatMoney(tuitionAmount)}</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(tuitionAmount)}</div>
                       <button onClick={() => refetchPayments.call ? refetchPayments() : null}
-                        style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
+                        style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
                         <HiOutlineRefresh /> Kiểm tra
                       </button>
                     </div>
@@ -373,12 +427,12 @@ export default function StudentTuition() {
                     <div style={{ textAlign: 'center', flexShrink: 0 }}>
                       <div style={{
                         padding: 8, background: '#fff', borderRadius: 12,
-                        boxShadow: '0 4px 16px rgba(0,0,0,0.2)',
+                        boxShadow: 'var(--shadow-sm)',
                         display: 'inline-block',
                       }}>
                         <img src={qrUrl} alt="QR" style={{ width: 160, height: 160, display: 'block', borderRadius: 6 }} />
                       </div>
-                      <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', marginTop: 6 }}>Quét bằng app ngân hàng</div>
+                      <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: 6 }}>Quét bằng app ngân hàng</div>
                     </div>
 
                     {/* Bank details */}
@@ -391,8 +445,8 @@ export default function StudentTuition() {
                         <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: '0.8rem' }}>{r.icon}</span>
                           <div>
-                            <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>{r.label}</div>
-                            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#fff' }}>{r.value}</div>
+                            <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>{r.label}</div>
+                            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>{r.value}</div>
                           </div>
                         </div>
                       ))}
@@ -400,16 +454,16 @@ export default function StudentTuition() {
                       {/* Transfer content */}
                       <div style={{
                         marginTop: 4, padding: '8px 12px', borderRadius: 8,
-                        background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)',
+                        background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
                       }}>
-                        <div style={{ fontSize: '0.62rem', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600, marginBottom: 4 }}>
+                        <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600, marginBottom: 4 }}>
                           Nội dung CK
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#a5b4fc', letterSpacing: 0.5 }}>{paymentCode}</span>
+                          <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5 }}>{paymentCode}</span>
                           <button onClick={() => copyToClipboard(paymentCode)}
                             style={{
-                              background: 'rgba(255,255,255,0.1)', border: 'none', color: '#a5b4fc',
+                              background: 'var(--bg-secondary)', border: 'none', color: 'var(--brand)',
                               cursor: 'pointer', padding: '4px 10px', borderRadius: 6,
                               fontSize: '0.72rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3,
                               transition: 'all 0.2s',
@@ -426,15 +480,15 @@ export default function StudentTuition() {
                     <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: tuitionAmount, tn: paymentCode, bn: paymentConfig.beneficiary })} style={{
                       flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                       padding: '12px 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                      background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff',
+                      background: 'var(--brand)', color: 'white',
                       fontWeight: 700, fontSize: '0.88rem',
-                      boxShadow: '0 4px 12px rgba(99,102,241,0.4)',
+                      boxShadow: '0 4px 12px rgb(var(--brand-rgb) / 0.4)',
                     }}>
                       🏦 Mở app ngân hàng
                     </button>
                   </div>
 
-                  <div style={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: '0 20px 14px' }}>
+                  <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
                     Ghi đúng nội dung CK để hệ thống tự động xác nhận
                   </div>
                 </div>
@@ -443,13 +497,13 @@ export default function StudentTuition() {
 
             {!nextUnpaidMonth && (
               <div style={{
-                background: 'linear-gradient(145deg, rgba(34,197,94,0.08), rgba(20,24,45,0.95))',
+                background: 'rgba(34,197,94,0.08)',
                 border: '1px solid rgba(34,197,94,0.2)', borderRadius: 16,
                 padding: '24px', textAlign: 'center',
               }}>
                 <div style={{ fontSize: '2rem', marginBottom: 8 }}>✓</div>
-                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#22c55e' }}>Đã đóng đủ học phí!</div>
-                <div style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)', marginTop: 4 }}>Cảm ơn bạn đã đóng đầy đủ.</div>
+                <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--accent-green)' }}>Đã đóng đủ học phí!</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 4 }}>Cảm ơn bạn đã đóng đầy đủ.</div>
               </div>
             )}
 
@@ -477,8 +531,8 @@ export default function StudentTuition() {
                         }}>
                           <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>{fee.name}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontWeight: 600, color: 'rgba(255,255,255,0.4)', fontSize: '0.82rem' }}>{formatMoney(fee.amount)}</span>
-                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, background: 'rgba(34,197,94,0.15)', color: '#22c55e' }}>✓ Đã đóng</span>
+                            <span style={{ fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{formatMoney(fee.amount)}</span>
+                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, background: 'rgba(34,197,94,0.15)', color: 'var(--accent-green)' }}>✓ Đã đóng</span>
                           </div>
                         </div>
                       );
@@ -487,15 +541,15 @@ export default function StudentTuition() {
                     // Unpaid — premium compact card
                     return (
                       <div key={fee.id} style={{
-                        background: 'linear-gradient(145deg, rgba(30,35,60,0.95), rgba(20,24,45,0.98))',
+                        background: 'var(--bg-card)',
                         border: '1px solid rgba(239,68,68,0.15)', borderRadius: 12, overflow: 'hidden',
                       }}>
                         <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <div>
-                            <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#fff' }}>{fee.name}</div>
-                            {fee.description && <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{fee.description}</div>}
+                            <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>{fee.name}</div>
+                            {fee.description && <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>{fee.description}</div>}
                           </div>
-                          <div style={{ fontWeight: 800, fontSize: '1rem', color: '#ef4444' }}>{formatMoney(fee.amount)}</div>
+                          <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--accent-red)' }}>{formatMoney(fee.amount)}</div>
                         </div>
 
                         {paymentConfig && (
@@ -509,13 +563,13 @@ export default function StudentTuition() {
                               {/* Transfer code */}
                               <div style={{
                                 padding: '6px 10px', borderRadius: 6,
-                                background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.15)',
+                                background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.15)',
                               }}>
-                                <div style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>Nội dung CK</div>
+                                <div style={{ fontSize: '0.58rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>Nội dung CK</div>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 2 }}>
-                                  <span style={{ fontWeight: 700, fontSize: '0.78rem', color: '#a5b4fc', letterSpacing: 0.3 }}>{feePayCode}</span>
+                                  <span style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--brand)', letterSpacing: 0.3 }}>{feePayCode}</span>
                                   <button onClick={() => { navigator.clipboard.writeText(feePayCode); addToast('Đã copy!'); }}
-                                    style={{ background: 'none', border: 'none', color: '#a5b4fc', cursor: 'pointer', padding: 2, fontSize: '0.78rem' }}>
+                                    style={{ background: 'none', border: 'none', color: 'var(--brand)', cursor: 'pointer', padding: 2, fontSize: '0.78rem' }}>
                                     <HiOutlineClipboard />
                                   </button>
                                 </div>
@@ -525,9 +579,9 @@ export default function StudentTuition() {
                               <button className="mobile-only" onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: fee.amount, tn: feePayCode, bn: paymentConfig.beneficiary })} style={{
                                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%',
                                 padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
-                                background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff',
+                                background: 'var(--brand)', color: 'white',
                                 fontWeight: 600, fontSize: '0.78rem',
-                                boxShadow: '0 2px 8px rgba(99,102,241,0.35)',
+                                boxShadow: '0 2px 8px rgb(var(--brand-rgb) / 0.35)',
                               }}>
                                 🏦 Mở app ngân hàng
                               </button>
@@ -615,7 +669,7 @@ export default function StudentTuition() {
       {/* Contact footer */}
       <div style={{
         textAlign: 'center', padding: '20px 24px', marginTop: 32,
-        borderTop: '1px solid rgba(255,255,255,0.06)',
+        borderTop: '1px solid var(--border-color)',
       }}>
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 8 }}>
           Cần hỗ trợ kỹ thuật hoặc có thắc mắc?
@@ -628,7 +682,7 @@ export default function StudentTuition() {
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '8px 16px', borderRadius: 20,
             background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.2)',
-            color: '#22c55e', fontSize: '0.82rem', fontWeight: 600,
+            color: 'var(--accent-green)', fontSize: '0.82rem', fontWeight: 600,
             textDecoration: 'none', transition: 'all 0.2s',
           }}>
             📞 0964 848 934
@@ -636,8 +690,8 @@ export default function StudentTuition() {
           <a href="https://zalo.me/0964848934" target="_blank" rel="noopener noreferrer" style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '8px 16px', borderRadius: 20,
-            background: 'rgba(79,140,255,0.1)', border: '1px solid rgba(79,140,255,0.2)',
-            color: '#4f8cff', fontSize: '0.82rem', fontWeight: 600,
+            background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
+            color: 'var(--brand)', fontSize: '0.82rem', fontWeight: 600,
             textDecoration: 'none', transition: 'all 0.2s',
           }}>
             💬 Nhắn Zalo
@@ -648,25 +702,25 @@ export default function StudentTuition() {
       {/* Bank Picker Modal */}
       {bankPicker && (
         <div onClick={() => setBankPicker(null)} style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)',
+          position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
           zIndex: 9999, padding: '0 0 0',
         }}>
           <div onClick={e => e.stopPropagation()} style={{
-            background: 'linear-gradient(145deg, #1e2340, #161a30)',
+            background: 'var(--bg-secondary)',
             borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 420,
             maxHeight: '80vh', overflow: 'auto',
-            boxShadow: '0 -8px 40px rgba(0,0,0,0.5)',
+            boxShadow: '0 -8px 40px rgb(15 23 42 / 0.16)',
             animation: 'slideUp 0.3s ease',
           }}>
             {/* Handle bar */}
             <div style={{ textAlign: 'center', padding: '12px 0 4px' }}>
-              <div style={{ width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.15)', margin: '0 auto' }} />
+              <div style={{ width: 40, height: 4, borderRadius: 2, background: 'var(--border-strong)', margin: '0 auto' }} />
             </div>
 
             <div style={{ padding: '8px 20px 12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1rem', color: '#fff', fontWeight: 700 }}>Chọn ngân hàng của bạn</h3>
-              <p style={{ margin: '4px 0 0', fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>
+              <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)', fontWeight: 700 }}>Chọn ngân hàng của bạn</h3>
+              <p style={{ margin: '4px 0 0', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                 Chọn app ngân hàng bạn muốn mở để thanh toán
               </p>
             </div>
@@ -684,19 +738,16 @@ export default function StudentTuition() {
                   style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
                     padding: '14px 6px', borderRadius: 12,
-                    background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+                    background: 'var(--bg-glass)', border: '1px solid var(--border-color)',
                     textDecoration: 'none', cursor: 'pointer',
                     transition: 'all 0.2s',
                   }}
                 >
-                  <div style={{
-                    width: 44, height: 44, borderRadius: 10,
-                    background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    overflow: 'hidden', padding: 4,
-                  }}>
-                    <img src={bank.logo} alt={bank.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  <div className="bank-picker-logo" aria-hidden="true">
+                    <HiOutlineLibrary />
+                    <img src={bank.logo} alt="" onError={event => { event.currentTarget.hidden = true; }} />
                   </div>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'rgba(255,255,255,0.8)', textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-primary)', textAlign: 'center' }}>
                     {bank.name}
                   </span>
                 </a>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_COLORS } from '../utils/roles';
@@ -10,7 +10,6 @@ import {
   HiOutlineCalendar,
   HiOutlineClipboardList,
   HiOutlineCash,
-  HiOutlineSparkles,
   HiOutlineLogout,
   HiOutlineMenu,
   HiOutlineX,
@@ -29,22 +28,30 @@ const allNavItems = [
 
 export default function Sidebar() {
   const { user, logout, hasAccess, roleLabel } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const [openLocation, setOpenLocation] = useState(null);
+  const mobileOpen = openLocation === location;
+  const menuButton = useRef(null);
+  const closeButton = useRef(null);
 
-  // Auto-close sidebar khi navigate trên mobile
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  function closeMenu() {
+    setOpenLocation(null);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
 
-  // Lock body scroll khi sidebar mở trên mobile
   useEffect(() => {
-    if (mobileOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    if (!mobileOpen) return;
+
+    const focusFrame = requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }));
+    const mobileViewport = window.matchMedia('(max-width: 768px)');
+    function handleResize(event) {
+      if (!event.matches) setOpenLocation(null);
     }
-    return () => { document.body.style.overflow = ''; };
+    mobileViewport.addEventListener('change', handleResize);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      mobileViewport.removeEventListener('change', handleResize);
+    };
   }, [mobileOpen]);
 
   const navItems = allNavItems.filter(item => hasAccess(item.path));
@@ -54,30 +61,42 @@ export default function Sidebar() {
     <>
       {/* Hamburger button — only visible on mobile */}
       <button
+        ref={menuButton}
         className="hamburger-btn"
-        onClick={() => setMobileOpen(prev => !prev)}
-        aria-label="Toggle menu"
+        type="button"
+        onClick={() => mobileOpen ? closeMenu() : setOpenLocation(location)}
+        aria-expanded={mobileOpen}
+        aria-controls="admin-sidebar"
+        aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
       >
         {mobileOpen ? <HiOutlineX /> : <HiOutlineMenu />}
       </button>
 
       {/* Overlay — only visible on mobile when open */}
       {mobileOpen && (
-        <div className="sidebar-overlay" onClick={() => setMobileOpen(false)} />
+        <div className="sidebar-overlay" onClick={closeMenu} />
       )}
 
-      <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
+      <aside
+        id="admin-sidebar"
+        className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}
+        onKeyDown={event => {
+          if (mobileOpen && event.key === 'Escape') closeMenu();
+        }}
+      >
         <div className="sidebar-logo">
-          <img src="/logo.png" alt="Logo" style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: '50%', background: '#fff', padding: 2, flexShrink: 0 }} />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" style={{ width: 40, height: 40, objectFit: 'contain', borderRadius: '50%', background: '#fff', padding: 2, flexShrink: 0 }} />
           <div className="logo-text">
             <h2>Anh Ngữ Phúc Ngôn</h2>
             <span>Quản lý</span>
           </div>
           {/* Close button inside sidebar on mobile */}
           <button
+            ref={closeButton}
             className="sidebar-close-btn"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Close menu"
+            type="button"
+            onClick={closeMenu}
+            aria-label="Đóng điều hướng"
           >
             <HiOutlineX />
           </button>
@@ -89,6 +108,7 @@ export default function Sidebar() {
               key={item.path}
               to={item.path}
               end={item.path === '/'}
+              onClick={mobileOpen ? closeMenu : undefined}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
             >
               <item.icon className="nav-icon" />

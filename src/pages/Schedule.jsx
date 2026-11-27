@@ -6,7 +6,7 @@ import { DAYS, TIME_SLOTS, CLASS_LEVELS } from '../utils/data';
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash } from 'react-icons/hi';
 
 export default function Schedule() {
-  const [scheduleData, setScheduleData, { refetch }] = useApi('/schedules');
+  const [scheduleData, , { refetch }] = useApi('/schedules');
   const [filterLevel, setFilterLevel] = useState('all');
   const [modal, setModal] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
@@ -81,7 +81,7 @@ export default function Schedule() {
         </button>
       </div>
 
-      <div className="schedule-grid" style={{ animation: 'fadeIn 0.4s ease-out' }}>
+      <div className="schedule-grid animate-fadeIn" role="region" aria-label="Thời khoá biểu" tabIndex={0}>
         {/* Header */}
         <div className="schedule-header" style={{ fontWeight: 700 }}>⏰</div>
         {DAYS.map(day => (

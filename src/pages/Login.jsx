@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { STAFF_USERS, ROLE_LABELS, ROLE_COLORS } from '../utils/roles';
-import { HiOutlineSparkles, HiOutlineExclamation } from 'react-icons/hi';
+import { HiOutlineExclamation } from 'react-icons/hi';
 import './Login.css';
 
 export default function Login() {
@@ -19,26 +18,18 @@ export default function Login() {
     }
   };
 
-  const fillDemo = (u) => {
-    setUsername(u.username);
-    setPassword(u.password);
-    setError('');
-  };
-
-
-
   return (
     <div className="login-page">
       <div className="login-card">
         <div className="login-logo">
-          <img src="/logo.png" alt="Phuc Ngon English Center" style={{ width: 160, height: 160, objectFit: 'contain', marginBottom: 8 }} />
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width="160" height="160" />
           <h1>Anh Ngữ Phúc Ngôn</h1>
           <p>Đăng nhập để tiếp tục</p>
         </div>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-input-group">
-            <label>Tên đăng nhập</label>
+            <label htmlFor="login-username">Tên đăng nhập</label>
             <input
               id="login-username"
               type="text"
@@ -51,7 +42,7 @@ export default function Login() {
           </div>
 
           <div className="login-input-group">
-            <label>Mật khẩu</label>
+            <label htmlFor="login-password">Mật khẩu</label>
             <input
               id="login-password"
               type="password"
@@ -63,7 +54,7 @@ export default function Login() {
           </div>
 
           {error && (
-            <div className="login-error">
+            <div className="login-error" role="alert">
               <HiOutlineExclamation />
               {error}
             </div>

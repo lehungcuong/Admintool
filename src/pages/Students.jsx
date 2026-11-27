@@ -4,6 +4,7 @@ import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
 import { CLASS_LEVELS, getLevelInfo, getPaymentInfo } from '../utils/data';
+import { normalizeSearchText } from '../utils/text';
 import { HiOutlineSearch, HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineUpload, HiOutlineDownload, HiOutlineKey, HiOutlineCash, HiOutlineExclamationCircle } from 'react-icons/hi';
 
 // Map Vietnamese/English column names to our fields
@@ -133,8 +134,10 @@ export default function Students() {
 
   const [form, setForm] = useState({ name: '', phone: '', dob: '', level: 'prestarter', status: 'active', tuitionAmount: 500000 });
 
+  const nameQuery = normalizeSearchText(search);
+  const phoneQuery = search.trim();
   const filtered = students.filter(s => {
-    const matchSearch = s.name.toLowerCase().includes(search.toLowerCase()) || (s.phone || '').includes(search);
+    const matchSearch = normalizeSearchText(s.name).includes(nameQuery) || (s.phone || '').includes(phoneQuery);
     const matchLevel = filterLevel === 'all' || s.level === filterLevel;
     return matchSearch && matchLevel;
   });
@@ -279,7 +282,7 @@ export default function Students() {
           </select>
         </div>
         <div className="toolbar-actions">
-          <a href="/template_hoc_sinh.xlsx" download="template_hoc_sinh.xlsx" className="btn btn-secondary" title="Tải file Excel mẫu">
+          <a href={`${import.meta.env.BASE_URL}template_hoc_sinh.xlsx`} download="template_hoc_sinh.xlsx" className="btn btn-secondary" title="Tải file Excel mẫu">
             <HiOutlineDownload /> File mẫu
           </a>
           <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}>
@@ -326,7 +329,7 @@ export default function Students() {
                       <div className="avatar" style={{ background: level.color + '22', color: level.color }}>
                         {student.name.charAt(0)}
                       </div>
-                      <span style={{ borderBottom: '1px dashed rgba(255,255,255,0.2)' }}>{student.name}</span>
+                      <span style={{ borderBottom: '1px dashed var(--text-muted)' }}>{student.name}</span>
                     </div>
                   </td>
                   <td>{student.phone}</td>
@@ -339,7 +342,7 @@ export default function Students() {
                       className="badge"
                       style={{
                         background: isPaid ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)',
-                        color: isPaid ? '#22c55e' : '#ef4444',
+                        color: isPaid ? 'var(--accent-green)' : 'var(--accent-red)',
                         border: `1px solid ${isPaid ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)'}`,
                         cursor: 'pointer',
                         transition: 'all 0.2s ease',
@@ -454,8 +457,8 @@ export default function Students() {
                 Tài khoản cho học sinh <strong style={{ color: 'var(--text-primary)' }}>{createdAccount.studentName}</strong> đã được tạo tự động:
               </p>
               <div style={{
-                background: 'rgba(79,140,255,0.06)',
-                border: '1px solid rgba(79,140,255,0.15)',
+                background: 'rgb(var(--brand-rgb) / 0.06)',
+                border: '1px solid rgb(var(--brand-rgb) / 0.15)',
                 borderRadius: 'var(--radius-md)',
                 padding: '16px 20px',
                 display: 'flex',
@@ -464,14 +467,14 @@ export default function Students() {
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Tên đăng nhập</span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--accent-blue)', fontFamily: 'monospace', letterSpacing: '0.05em' }}>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--brand)', fontFamily: 'monospace', letterSpacing: '0.05em' }}>
                     {createdAccount.username}
                   </span>
                 </div>
                 <div style={{ height: 1, background: 'var(--border-color)' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Mật khẩu</span>
-                  <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#22c55e', fontFamily: 'monospace', letterSpacing: '0.05em' }}>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--accent-green)', fontFamily: 'monospace', letterSpacing: '0.05em' }}>
                     {createdAccount.password}
                   </span>
                 </div>
@@ -507,8 +510,8 @@ export default function Students() {
               <button className="btn-icon" onClick={() => { setModal(null); setImportData([]); }}>✕</button>
             </div>
 
-            <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgba(79,140,255,0.08)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(79,140,255,0.15)' }}>
-              <span style={{ fontSize: '0.82rem', color: 'var(--accent-blue)' }}>✓ Tìm thấy <strong>{importData.length}</strong> học sinh. Xem trước và xác nhận bên dưới.</span>
+            <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgb(var(--brand-rgb) / 0.08)', borderRadius: 'var(--radius-sm)', border: '1px solid rgb(var(--brand-rgb) / 0.15)' }}>
+              <span style={{ fontSize: '0.82rem', color: 'var(--brand)' }}>✓ Tìm thấy <strong>{importData.length}</strong> học sinh. Xem trước và xác nhận bên dưới.</span>
             </div>
 
             <div style={{ maxHeight: 350, overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)' }}>
@@ -564,8 +567,8 @@ export default function Students() {
               {/* Student info */}
               <div style={{
                 display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16,
-                padding: '12px 16px', background: 'rgba(79,140,255,0.05)', borderRadius: 'var(--radius-md)',
-                border: '1px solid rgba(79,140,255,0.1)',
+                padding: '12px 16px', background: 'rgb(var(--brand-rgb) / 0.05)', borderRadius: 'var(--radius-md)',
+                border: '1px solid rgb(var(--brand-rgb) / 0.1)',
               }}>
                 <div className="avatar" style={{ background: level.color + '22', color: level.color, width: 40, height: 40, fontSize: '1rem' }}>
                   {detailStudent.name.charAt(0)}
@@ -579,7 +582,7 @@ export default function Students() {
               </div>
 
               {unpaid.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '24px 0', color: '#22c55e' }}>
+                <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--accent-green)' }}>
                   <div style={{ fontSize: '2rem', marginBottom: 8 }}>✓</div>
                   <div style={{ fontWeight: 600 }}>Không có khoản nào chưa đóng!</div>
                 </div>
@@ -591,13 +594,13 @@ export default function Students() {
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                         padding: '10px 14px', borderRadius: 'var(--radius-sm)',
                         background: 'var(--bg-card)', border: '1px solid var(--border-color)',
-                        borderLeft: `3px solid ${item.type === 'extra' ? '#f59e0b' : item.type === 'partial' ? '#f97316' : '#ef4444'}`,
+                        borderLeft: `3px solid ${item.type === 'extra' ? 'var(--accent-amber)' : item.type === 'partial' ? 'var(--brand)' : 'var(--accent-red)'}`,
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <HiOutlineExclamationCircle style={{ color: item.type === 'extra' ? '#f59e0b' : '#ef4444', flexShrink: 0 }} />
+                          <HiOutlineExclamationCircle style={{ color: item.type === 'extra' ? 'var(--accent-amber)' : 'var(--accent-red)', flexShrink: 0 }} />
                           <span style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{item.label}</span>
                         </div>
-                        <span style={{ fontWeight: 700, fontSize: '0.88rem', color: '#ef4444', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-red)', whiteSpace: 'nowrap' }}>
                           {formatMoney(item.amount)}
                         </span>
                       </div>
@@ -611,7 +614,7 @@ export default function Students() {
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   }}>
                     <span style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--text-primary)' }}>Tổng cộng</span>
-                    <span style={{ fontWeight: 800, fontSize: '1.1rem', color: '#ef4444' }}>{formatMoney(total)}</span>
+                    <span style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--accent-red)' }}>{formatMoney(total)}</span>
                   </div>
                 </>
               )}

@@ -22,3 +22,5 @@ export function requireRole(...roles) {
     next();
   };
 }
+
+export const requireStaff = requireRole('admin', 'teacher', 'accountant', 'receptionist');

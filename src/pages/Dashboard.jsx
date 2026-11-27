@@ -1,7 +1,15 @@
 import { useApi } from '../hooks/useApi';
-import { CLASS_LEVELS, getLevelInfo, PAYMENT_STATUSES } from '../utils/data';
+import { CLASS_LEVELS } from '../utils/data';
 import { HiOutlineUserGroup, HiOutlineAcademicCap, HiOutlineBriefcase, HiOutlineChartBar } from 'react-icons/hi';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+
+const tooltipStyle = {
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border-color)',
+  borderRadius: 'var(--radius-sm)',
+  color: 'var(--text-primary)',
+  boxShadow: 'var(--shadow-md)',
+};
 
 export default function Dashboard() {
   const [students] = useApi('/students');
@@ -32,10 +40,10 @@ export default function Dashboard() {
   }));
 
   const stats = [
-    { icon: HiOutlineUserGroup, label: 'Học sinh', value: students.length, sub: `${activeStudents} đang học`, bg: 'rgba(79, 140, 255, 0.12)', color: '#4f8cff' },
-    { icon: HiOutlineAcademicCap, label: 'Lớp học', value: classes.length, sub: `${CLASS_LEVELS.length} cấp độ`, bg: 'rgba(168, 85, 247, 0.12)', color: '#a855f7' },
-    { icon: HiOutlineBriefcase, label: 'Giáo viên', value: teachers.length, sub: `${activeTeachers} đang dạy`, bg: 'rgba(34, 197, 94, 0.12)', color: '#22c55e' },
-    { icon: HiOutlineChartBar, label: 'Học phí', value: `${paidStudents}/${students.length}`, sub: `${unpaidStudents} chưa đóng`, bg: 'rgba(249, 115, 22, 0.12)', color: '#f97316' },
+    { icon: HiOutlineUserGroup, label: 'Học sinh', value: students.length, sub: `${activeStudents} đang học` },
+    { icon: HiOutlineAcademicCap, label: 'Lớp học', value: classes.length, sub: `${CLASS_LEVELS.length} cấp độ` },
+    { icon: HiOutlineBriefcase, label: 'Giáo viên', value: teachers.length, sub: `${activeTeachers} đang dạy` },
+    { icon: HiOutlineChartBar, label: 'Học phí', value: `${paidStudents}/${students.length}`, sub: `${unpaidStudents} chưa đóng` },
   ];
 
   const recentActivities = [
@@ -56,7 +64,7 @@ export default function Dashboard() {
       <div className="stats-grid">
         {stats.map((stat, i) => (
           <div key={i} className="stat-card">
-            <div className="stat-icon" style={{ background: stat.bg, color: stat.color }}>
+            <div className="stat-icon">
               <stat.icon />
             </div>
             <div className="stat-info">
@@ -86,14 +94,7 @@ export default function Dashboard() {
                   <Cell key={index} fill={entry.color} />
                 ))}
               </Pie>
-              <Tooltip
-                contentStyle={{
-                  background: '#161837',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '8px',
-                  color: '#e8eaff',
-                }}
-              />
+              <Tooltip contentStyle={tooltipStyle} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -102,19 +103,12 @@ export default function Dashboard() {
           <h3>📈 Sĩ số theo lớp</h3>
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={enrollmentByClass}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-              <XAxis dataKey="name" tick={{ fill: '#8b8fb0', fontSize: 11 }} />
-              <YAxis tick={{ fill: '#8b8fb0', fontSize: 11 }} />
-              <Tooltip
-                contentStyle={{
-                  background: '#161837',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  borderRadius: '8px',
-                  color: '#e8eaff',
-                }}
-              />
-              <Bar dataKey="enrolled" fill="#4f8cff" radius={[4, 4, 0, 0]} name="Đã ghi danh" />
-              <Bar dataKey="capacity" fill="rgba(255,255,255,0.08)" radius={[4, 4, 0, 0]} name="Sức chứa" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+              <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
+              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
+              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--bg-glass)' }} />
+              <Bar dataKey="enrolled" fill="var(--brand)" radius={[4, 4, 0, 0]} name="Đã ghi danh" />
+              <Bar dataKey="capacity" fill="var(--text-muted)" radius={[4, 4, 0, 0]} name="Sức chứa" />
             </BarChart>
           </ResponsiveContainer>
         </div>

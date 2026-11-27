@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import Student from '../models/Student.js';
 import User from '../models/User.js';
+import { requireStaff } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -44,13 +45,19 @@ function toObj(item) {
 // GET all students
 router.get('/', async (req, res) => {
   try {
-    const items = await Student.find().sort({ createdAt: -1 });
+    const isStudent = req.user.role === 'student';
+    if (isStudent && !req.user.studentId) return res.json([]);
+    const filter = isStudent ? { _id: req.user.studentId } : {};
+    const items = await Student.find(filter).sort({ createdAt: -1 });
     res.json(items.map(toObj));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // GET by id
 router.get('/:id', async (req, res) => {
+  if (req.user.role === 'student' && req.user.studentId !== req.params.id) {
+    return res.status(403).json({ error: 'Bạn chỉ được xem hồ sơ của mình' });
+  }
   try {
     const item = await Student.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Không tìm thấy' });
@@ -59,7 +66,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST create student + auto-create account
-router.post('/', async (req, res) => {
+router.post('/', requireStaff, async (req, res) => {
   try {
     const student = await Student.create(req.body);
     const obj = toObj(student);
@@ -80,7 +87,7 @@ router.post('/', async (req, res) => {
 });
 
 // POST bulk create students + accounts
-router.post('/bulk', async (req, res) => {
+router.post('/bulk', requireStaff, async (req, res) => {
   try {
     const students = await Student.insertMany(req.body);
     const allUsers = await User.find({}, 'username');
@@ -108,15 +115,33 @@ router.post('/bulk', async (req, res) => {
 
 // PUT update
 router.put('/:id', async (req, res) => {
+  let update = req.body;
+  if (req.user.role === 'student') {
+    if (req.user.studentId !== req.params.id) {
+      return res.status(403).json({ error: 'Bạn chỉ được sửa hồ sơ của mình' });
+    }
+    if (!update || Object.keys(update).some(field => field !== 'phone')) {
+      return res.status(403).json({ error: 'Bạn chỉ được sửa số điện thoại' });
+    }
+    if (typeof update.phone !== 'string') {
+      return res.status(400).json({ error: 'Vui lòng nhập số điện thoại hợp lệ' });
+    }
+    const phone = update.phone.trim();
+    if (phone && !/^0\d{9}$/.test(phone)) {
+      return res.status(400).json({ error: 'Số điện thoại phải có 10 chữ số và bắt đầu bằng 0' });
+    }
+    update = { $set: { phone } };
+  }
+
   try {
-    const item = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const item = await Student.findByIdAndUpdate(req.params.id, update, { new: true });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy' });
     res.json(toObj(item));
   } catch (err) { res.status(400).json({ error: err.message }); }
 });
 
 // DELETE + xóa account
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireStaff, async (req, res) => {
   try {
     const item = await Student.findByIdAndDelete(req.params.id);
     if (!item) return res.status(404).json({ error: 'Không tìm thấy' });

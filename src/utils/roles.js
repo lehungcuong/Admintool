@@ -1,3 +1,5 @@
+import { removeVietnamese } from './text.js';
+
 // =============================================
 // Role-Based Access Control Configuration
 // =============================================
@@ -19,11 +21,11 @@ export const ROLE_LABELS = {
 };
 
 export const ROLE_COLORS = {
-  [ROLES.ADMIN]: '#a855f7',
-  [ROLES.TEACHER]: '#4f8cff',
-  [ROLES.ACCOUNTANT]: '#22c55e',
-  [ROLES.RECEPTIONIST]: '#f97316',
-  [ROLES.STUDENT]: '#ec4899',
+  [ROLES.ADMIN]: '#bd4212',
+  [ROLES.TEACHER]: '#215d9b',
+  [ROLES.ACCOUNTANT]: '#187344',
+  [ROLES.RECEPTIONIST]: '#8b520e',
+  [ROLES.STUDENT]: '#a13770',
 };
 
 // Paths mỗi role được truy cập
@@ -70,15 +72,6 @@ export function getStudentAccounts() {
 // Lưu danh sách tài khoản học sinh vào localStorage
 function saveStudentAccounts(accounts) {
   localStorage.setItem(STUDENT_ACCOUNTS_KEY, JSON.stringify(accounts));
-}
-
-// Bỏ dấu tiếng Việt
-function removeVietnamese(str) {
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D');
 }
 
 // Tạo username: chữ đầu họ + tên đệm cuối + tên
