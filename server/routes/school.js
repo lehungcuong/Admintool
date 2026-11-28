@@ -83,6 +83,29 @@ router.post('/extra-fees/:feeId/charge-all', requireFinance, async (req, res) =>
   }
 });
 
+router.put('/extra-fee-payments/confirm/:studentId/:feeId', requireFinance, async (req, res) => {
+  const { studentId, feeId } = req.params;
+  if (![studentId, feeId].every(id => /^[a-f\d]{24}$/i.test(id))) {
+    return res.status(400).json({ error: 'Thông tin khoản phí không hợp lệ' });
+  }
+
+  try {
+    const fee = await ExtraFee.findOne({ $and: [{ _id: feeId }, await applicableFees(studentId)] });
+    if (!fee) return res.status(404).json({ error: 'Không có khoản phí áp dụng cho học sinh này' });
+
+    const filter = { feeId: fee.id, studentId };
+    const update = { $set: { paid: true }, $setOnInsert: { amount: fee.amount } };
+    const options = { upsert: true, new: true };
+    const payment = await ExtraFeePayment.findOneAndUpdate(filter, update, options).catch(error => {
+      if (error.code !== 11000) throw error;
+      return ExtraFeePayment.findOneAndUpdate(filter, update, options);
+    });
+    res.json({ ...payment.toObject(), id: payment.id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Toggle extra fee payment for a student
 router.post('/extra-fee-payments/toggle', requireFinance, async (req, res) => {
   try {

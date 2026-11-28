@@ -44,12 +44,12 @@ const debtFilters = [
 
 export default function Students() {
   const { user } = useAuth();
-  const canConfirmTuition = [ROLES.ADMIN, ROLES.ACCOUNTANT].includes(user?.role);
+  const canConfirmPayment = [ROLES.ADMIN, ROLES.ACCOUNTANT].includes(user?.role);
   const [students, , studentsRequest] = useApi('/students');
   const { refetch } = studentsRequest;
   const [payments, setPayments, { loading: loadingPayments, error: paymentError, refetch: refetchPayments }] = useApi('/payments');
   const [extraFees, , extraFeesRequest] = useApi('/extra-fees');
-  const [extraFeePayments, , feePaymentsRequest] = useApi('/extra-fee-payments');
+  const [extraFeePayments, setExtraFeePayments, feePaymentsRequest] = useApi('/extra-fee-payments');
   const [enrollments, , enrollmentsRequest] = useApi('/enrollments');
   const [classes] = useApi('/classes');
   const [paymentConfig, , configRequest] = useApi('/payment-config');
@@ -70,7 +70,7 @@ export default function Students() {
   const [createdAccount, setCreatedAccount] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [detailStudent, setDetailStudent] = useState(null);
-  const [confirmingTuition, setConfirmingTuition] = useState(null);
+  const [confirmingPayment, setConfirmingPayment] = useState(null);
   const [paymentToVoid, setPaymentToVoid] = useState(null);
   const [voidingPayment, setVoidingPayment] = useState(false);
   const [voidError, setVoidError] = useState('');
@@ -150,18 +150,25 @@ export default function Students() {
     }
   }
 
-  async function confirmTuition(student, item) {
-    setConfirmingTuition(`${student.id}-${item.key}`);
+  async function confirmPayment(student, item) {
+    setConfirmingPayment(`${student.id}-${item.key}`);
     try {
-      const payment = await api.put(`/payments/confirm/${student.id}/${item.year}/${item.month}`, {});
-      setPayments(current => [...current.filter(entry => !(
-        entry.studentId === student.id && entry.month === item.month && entry.year === item.year
-      )), payment]);
-      addToast(`Đã xác nhận học phí tháng ${item.month}/${item.year}`);
+      if (item.type === 'extra') {
+        const payment = await api.put(`/extra-fee-payments/confirm/${student.id}/${item.feeId}`, {});
+        setExtraFeePayments(current => [...current.filter(entry => !(
+          entry.studentId === student.id && entry.feeId === item.feeId
+        )), payment]);
+      } else {
+        const payment = await api.put(`/payments/confirm/${student.id}/${item.year}/${item.month}`, {});
+        setPayments(current => [...current.filter(entry => !(
+          entry.studentId === student.id && entry.month === item.month && entry.year === item.year
+        )), payment]);
+      }
+      addToast(`Đã xác nhận đóng ${item.label}`);
     } catch (err) {
       addToast('Lỗi cập nhật thanh toán: ' + err.message, 'error');
     } finally {
-      setConfirmingTuition(null);
+      setConfirmingPayment(null);
     }
   }
 
@@ -701,16 +708,16 @@ export default function Students() {
                           <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--accent-red)', whiteSpace: 'nowrap' }}>
                             {formatMoney(item.amount)}
                           </span>
-                          {canConfirmTuition && item.type !== 'extra' && (
+                          {canConfirmPayment && (
                             <button
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              aria-label={`Xác nhận đã đóng học phí tháng ${item.month}/${item.year}`}
-                              disabled={confirmingTuition !== null}
-                              onClick={() => confirmTuition(detailStudent, item)}
+                              aria-label={`Xác nhận đã đóng ${item.label}`}
+                              disabled={confirmingPayment !== null}
+                              onClick={() => confirmPayment(detailStudent, item)}
                             >
                               <HiOutlineCheck aria-hidden="true" />
-                              {confirmingTuition === `${detailStudent.id}-${item.key}`
+                              {confirmingPayment === `${detailStudent.id}-${item.key}`
                                 ? 'Đang lưu…'
                                 : item.type === 'partial' ? 'Xác nhận đóng đủ' : 'Đánh dấu đã đóng'}
                             </button>
@@ -733,7 +740,7 @@ export default function Students() {
               )}
 
               <div className="modal-footer">
-                {canConfirmTuition && currentPayment && tuitionStatus(currentPayment) === 'paid' && (
+                {canConfirmPayment && currentPayment && tuitionStatus(currentPayment) === 'paid' && (
                   <button className="btn btn-danger" disabled={loadingPayments} onClick={() => {
                     setVoidError('');
                     setPaymentToVoid({ ...currentPayment, name: detailStudent.name });

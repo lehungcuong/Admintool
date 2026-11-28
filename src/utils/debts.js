@@ -53,7 +53,7 @@ export function getUnpaidItems(student, debtIndex, month, year, defaultAmount) {
     const payment = feePayments?.get(fee.id);
     const amount = payment?.amount ?? fee.amount;
     if (!payment?.paid && amount > 0) {
-      items.push({ key: `fee-${fee.id}`, type: 'extra', label: fee.name, amount });
+      items.push({ key: `fee-${fee.id}`, feeId: fee.id, type: 'extra', label: fee.name, amount });
     }
   }
   return items;
