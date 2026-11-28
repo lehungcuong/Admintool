@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, urlencoded } from 'express';
 import studentsRoutes from './students.js';
 import paymentsRoutes from './payments.js';
 import { createCrudRoutes } from './crud.js';
@@ -15,7 +15,7 @@ import { applicableFees, classesInScope, feesInScope, ownStudentRecords, schedul
 
 const router = Router();
 
-router.post('/webhook/sepay', handleSePay);
+router.post('/webhook/sepay', urlencoded({ extended: false }), handleSePay);
 
 // Payment config (public)
 router.get('/payment-config', (_, res) => {

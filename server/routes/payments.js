@@ -2,8 +2,10 @@ import { Router } from 'express';
 import Payment, { expectedTuition } from '../models/Payment.js';
 import Student from '../models/Student.js';
 import { requireFinance, requireRole } from '../middleware/auth.js';
+import tuitionBatches from './tuitionBatches.js';
 
 const router = Router();
+router.use('/batches', tuitionBatches);
 
 function toPayment(item) {
   const { _id, __v, bankReceipts: _bankReceipts, ...payment } = item.toObject();
@@ -12,6 +14,7 @@ function toPayment(item) {
 
 // GET all payments
 router.get('/', requireRole('admin', 'accountant', 'receptionist', 'student'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   try {
     if (req.user.role === 'student' && !req.user.studentId) return res.json([]);
     const items = await Payment.find(req.user.role === 'student' ? { studentId: req.user.studentId } : {});

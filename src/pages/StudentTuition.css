@@ -171,7 +171,7 @@
 
 .student-payment-due {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px 18px;
   padding: 16px 20px;
@@ -185,6 +185,75 @@
 .student-payment-due h3 { font-size: 1rem; }
 .student-payment-due p { color: var(--text-secondary); font-size: 0.8rem; }
 .student-payment-due strong { color: var(--brand); font-size: 1.2rem; }
+.student-payment-choice {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+.student-payment-choice label { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: 0.8rem; }
+.student-payment-choice .form-select { min-width: 0; }
+.tuition-mode-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.student-batch-months {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.student-batch-months legend {
+  padding: 0 5px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.student-batch-months label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-glass);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.student-batch-months input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--brand);
+}
+
+.student-batch-actions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.student-batch-actions .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.tuition-batch-notice {
+  margin: 12px 20px 0;
+  padding: 10px;
+  background: var(--brand-soft);
+  color: var(--accent-amber);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+}
+
 .student-tuition-payment { margin-bottom: 16px; }
 .student-summary-overdue { color: var(--accent-red); background: rgb(239 68 68 / 0.08); border: 1px solid var(--border-color); }
 .student-summary-neutral { color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border-color); }
@@ -777,8 +846,9 @@
   .student-header-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .months-grid { grid-template-columns: repeat(2, 1fr); }
   .stu-schedule-item { flex-direction: column; gap: 6px; }
-  .student-payment-due { grid-template-columns: minmax(0, 1fr) auto; }
-  .student-payment-due .btn { grid-column: 1 / -1; justify-content: center; min-height: 44px; }
+  .student-payment-choice { grid-template-columns: minmax(0, 1fr); }
+  .student-payment-choice .btn { justify-content: center; min-height: 44px; }
+  .student-batch-actions .btn { justify-content: center; width: 100%; min-height: 44px; }
 }
 
 @media (min-width: 768px) {

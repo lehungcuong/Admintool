@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useApi } from '../hooks/useApi';
 import { getLevelInfo } from '../utils/data';
@@ -59,6 +59,7 @@ export default function StudentTuition() {
   const addToast = useToast();
   const [students, setStudents, profileRequest] = useApi('/students');
   const [payments, , paymentRequest] = useApi('/payments');
+  const { refetch: refreshPayments } = paymentRequest;
   const [classes, , classesRequest] = useApi('/classes');
   const [enrollments, , enrollmentsRequest] = useApi('/enrollments');
   const [schedules, , schedulesRequest] = useApi('/schedules');
@@ -69,7 +70,14 @@ export default function StudentTuition() {
   const paymentConfig = config.bankAccount && config.bankName ? config : null;
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('tuition');
-  const [showTuitionPayment, setShowTuitionPayment] = useState(false);
+  const [selectedTuitionMonth, setSelectedTuitionMonth] = useState(null);
+  const [openTuitionMonth, setOpenTuitionMonth] = useState(null);
+  const [batchSelection, setBatchSelection] = useState(null);
+  const [tuitionBatch, setTuitionBatch] = useState(null);
+  const [showBatchQR, setShowBatchQR] = useState(false);
+  const [creatingBatch, setCreatingBatch] = useState(false);
+  const [batchError, setBatchError] = useState('');
+  const [batchStatus, , { refetch: refreshBatchStatus }] = useApi(tuitionBatch ? `/payments/batches/${tuitionBatch.id}` : null);
   const [bankPicker, setBankPicker] = useState(null); // null or { ba, am, addinfo }
   const [phoneDraft, setPhoneDraft] = useState(null);
   const [phoneError, setPhoneError] = useState('');
@@ -117,28 +125,91 @@ export default function StudentTuition() {
 
   const paymentByMonth = new Map(payments.filter(p => p.studentId === student?.id).map(p => [`${p.month}-${p.year}`, p]));
   const tuitionMonths = months.map(period => {
-    const payment = paymentByMonth.get(`${period.month}-${period.year}`);
+    const key = `${period.month}-${period.year}`;
+    const payment = paymentByMonth.get(key);
     const expected = tuitionForMonth(student, period.month, period.year, paymentConfig?.tuitionAmount);
-    return { ...period, status: tuitionStatus(payment, expected), remaining: remainingTuition(payment, expected) };
+    return { ...period, key, status: tuitionStatus(payment, expected), remaining: remainingTuition(payment, expected) };
   });
   const dueMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status !== 'paid');
   const paidMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status === 'paid').length;
+  const totalDue = dueMonths.reduce((total, period) => total + period.remaining, 0);
 
   const level = student ? getLevelInfo(student.level) : { name: '—', color: '#888' };
 
-  // Tuition amount: check per-month override first, then student default, then global
-  const nextUnpaidMonth = dueMonths[0];
-  const tuitionAmount = nextUnpaidMonth?.remaining ?? tuitionForMonth(student, currentMonth, currentYear, paymentConfig?.tuitionAmount);
-
-  // QR code: tạo nội dung chuyển khoản cho tháng chưa đóng gần nhất
-  const paymentCode = nextUnpaidMonth && user?.username
-    ? `EH ${user.username} ${nextUnpaidMonth.month} ${nextUnpaidMonth.year}`
+  const paymentMonth = dueMonths.find(period => period.key === selectedTuitionMonth) ?? dueMonths[0];
+  const batchMode = batchSelection !== null;
+  const batchMonths = dueMonths.filter(period => batchSelection?.includes(period.key));
+  const batchTotal = batchMonths.reduce((total, period) => total + period.remaining, 0);
+  const matchingBatch = tuitionBatch && tuitionBatch.months.length === batchMonths.length
+    && tuitionBatch.months.every(month => batchMonths.some(period =>
+      month.month === period.month && month.year === period.year && month.amount === period.remaining));
+  const showSingleQR = Boolean(paymentMonth && openTuitionMonth === paymentMonth.key);
+  const activeBatch = batchMode && matchingBatch && showBatchQR ? tuitionBatch : null;
+  const activePayment = batchMode
+    ? activeBatch && { code: activeBatch.code, amount: activeBatch.amount, months: activeBatch.months }
+    : showSingleQR && {
+      code: `EH ${user.username} ${paymentMonth.month} ${paymentMonth.year}`,
+      amount: paymentMonth.remaining,
+      months: [paymentMonth],
+    };
+  const showTuitionPayment = Boolean(activePayment);
+  const batchNeedsReview = activeBatch && batchStatus.id === activeBatch.id && batchStatus.reconciliationRequired;
+  const qrUrl = paymentConfig && activePayment
+    ? `https://qr.sepay.vn/img?acc=${paymentConfig.bankAccount}&bank=${paymentConfig.bankName}&amount=${activePayment.amount}&des=${encodeURIComponent(activePayment.code)}`
     : '';
-  const qrUrl = paymentConfig && nextUnpaidMonth
-    ? `https://qr.sepay.vn/img?acc=${paymentConfig.bankAccount}&bank=${paymentConfig.bankName}&amount=${tuitionAmount}&des=${encodeURIComponent(paymentCode)}`
-    : '';
 
+  useEffect(() => {
+    if (activeTab !== 'tuition' || !showTuitionPayment) return;
+    const checkPayment = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshPayments({ background: true });
+      refreshBatchStatus({ background: true });
+    };
+    const timer = window.setInterval(checkPayment, 15000);
+    document.addEventListener('visibilitychange', checkPayment);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkPayment);
+    };
+  }, [activeTab, showTuitionPayment, refreshPayments, refreshBatchStatus]);
 
+  function toggleBatchMode() {
+    setBatchSelection(batchMode ? null : dueMonths.map(period => period.key));
+    setOpenTuitionMonth(null);
+    resetBatchQR();
+  }
+
+  function resetBatchQR() {
+    setTuitionBatch(null);
+    setShowBatchQR(false);
+    setBatchError('');
+    setCopied(false);
+  }
+
+  function toggleBatchMonth(key) {
+    setBatchSelection(selection => selection.includes(key) ? selection.filter(item => item !== key) : [...selection, key]);
+    resetBatchQR();
+  }
+
+  async function openBatchQR() {
+    if (creatingBatch || batchMonths.length < 2) return;
+    if (matchingBatch) {
+      setShowBatchQR(open => !open);
+      return;
+    }
+    setCreatingBatch(true);
+    setBatchError('');
+    try {
+      const batch = await api.post('/payments/batches', { months: batchMonths.map(({ month, year }) => ({ month, year })) });
+      setTuitionBatch(batch);
+      setShowBatchQR(true);
+    } catch (error) {
+      setBatchError(error.message);
+      refreshPayments({ background: true });
+    } finally {
+      setCreatingBatch(false);
+    }
+  }
 
   const copyToClipboard = (text) => {
     navigator.clipboard.writeText(text);
@@ -345,27 +416,78 @@ export default function StudentTuition() {
           <RequestState requests={tuitionRequests} loadingText="Đang tải học phí…" errorText="Không thể tải học phí." />
         ) : (
           <>
-            {nextUnpaidMonth && (
+            {paymentMonth && (
               <section className="student-payment-due" aria-labelledby="student-due-title">
                 <div>
-                  <h3 id="student-due-title">Còn phải đóng</h3>
-                  <p>{MONTH_NAMES[nextUnpaidMonth.month - 1]}/{nextUnpaidMonth.year}</p>
+                  <h3 id="student-due-title">Tổng học phí còn thiếu</h3>
+                  <p>{dueMonths.length} tháng còn phải đóng</p>
                 </div>
-                <strong>{formatMoney(tuitionAmount)}</strong>
-                <button type="button" className="btn btn-primary" aria-expanded={showTuitionPayment}
-                  aria-controls="student-tuition-payment" onClick={() => setShowTuitionPayment(open => !open)}>
-                  <HiOutlineQrcode aria-hidden="true" /> {showTuitionPayment ? 'Ẩn mã QR' : 'Thanh toán'}
-                </button>
+                <strong>{formatMoney(totalDue)}</strong>
+                {(dueMonths.length > 1 || batchMode) && (
+                  <button type="button" className="btn btn-secondary btn-sm tuition-mode-button" onClick={toggleBatchMode} disabled={creatingBatch}>
+                    {batchMode ? 'Đóng từng tháng' : 'Đóng nhiều tháng bằng một mã QR'}
+                  </button>
+                )}
+                {batchMode ? (
+                  <fieldset className="student-batch-months" disabled={creatingBatch}>
+                    <legend>Chọn các tháng muốn đóng</legend>
+                    {dueMonths.map(period => (
+                      <label key={period.key}>
+                        <input type="checkbox" checked={batchSelection.includes(period.key)} onChange={() => toggleBatchMonth(period.key)} />
+                        <span>{MONTH_NAMES[period.month - 1]}/{period.year}</span>
+                        <span>{formatMoney(period.remaining)}</span>
+                      </label>
+                    ))}
+                    <div className="student-batch-actions">
+                      <div>
+                        <p>Tổng {batchMonths.length} tháng đã chọn</p>
+                        <strong>{formatMoney(batchTotal)}</strong>
+                      </div>
+                      <button type="button" className="btn btn-primary" onClick={openBatchQR} disabled={batchMonths.length < 2 || creatingBatch}
+                        aria-expanded={Boolean(activeBatch)} aria-controls="student-tuition-payment">
+                        <HiOutlineQrcode aria-hidden="true" />
+                        {creatingBatch ? 'Đang tạo…' : activeBatch ? 'Ẩn mã QR' : 'Tạo mã QR'}
+                      </button>
+                    </div>
+                    {batchError && <p className="error-text" role="alert">{batchError}</p>}
+                  </fieldset>
+                ) : <div className="student-payment-choice">
+                  {dueMonths.length > 1 ? (
+                    <div>
+                      <label htmlFor="tuition-payment-month">Tháng muốn đóng</label>
+                      <select id="tuition-payment-month" className="form-select" value={paymentMonth.key}
+                        onChange={event => {
+                          const monthKey = event.target.value;
+                          setSelectedTuitionMonth(monthKey);
+                          if (showSingleQR) setOpenTuitionMonth(monthKey);
+                          setCopied(false);
+                        }}>
+                        {dueMonths.map(period => (
+                          <option key={period.key} value={period.key}>
+                            {MONTH_NAMES[period.month - 1]}/{period.year} · {formatMoney(period.remaining)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <p>{MONTH_NAMES[paymentMonth.month - 1]}/{paymentMonth.year}</p>
+                  )}
+                  <button type="button" className="btn btn-primary" aria-expanded={showSingleQR}
+                    aria-controls="student-tuition-payment"
+                    onClick={() => setOpenTuitionMonth(showSingleQR ? null : paymentMonth.key)}>
+                    <HiOutlineQrcode aria-hidden="true" /> {showSingleQR ? 'Ẩn mã QR' : 'Thanh toán'}
+                  </button>
+                </div>}
               </section>
             )}
             {!paymentConfig && !showTuitionPayment && myExtraFees.some(fee => !fee.paid) && (
               <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
             )}
-            <div id="student-tuition-payment" className="student-tuition-payment" hidden={!showTuitionPayment || !nextUnpaidMonth}>
-              {nextUnpaidMonth && showTuitionPayment && !paymentConfig && (
+            <div id="student-tuition-payment" className="student-tuition-payment" hidden={!showTuitionPayment}>
+              {showTuitionPayment && !paymentConfig && (
                 <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
               )}
-              {nextUnpaidMonth && showTuitionPayment && paymentConfig && (() => {
+              {activePayment && paymentConfig && (() => {
                 return (
                   <div style={{
                     background: 'var(--bg-card)',
@@ -385,18 +507,24 @@ export default function StudentTuition() {
                           <HiOutlineCash /> Thanh toán học phí
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {MONTH_NAMES[nextUnpaidMonth.month - 1]} {nextUnpaidMonth.year}
+                          {activePayment.months.map(period => `${MONTH_NAMES[period.month - 1]}/${period.year}`).join(' · ')}
                         </div>
                       </div>
                       <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(tuitionAmount)}</div>
-                        <button onClick={paymentRequest.refetch}
+                        <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(activePayment.amount)}</div>
+                        <button type="button" onClick={() => {
+                          refreshPayments();
+                          if (activeBatch) refreshBatchStatus();
+                        }}
                           style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
                           <HiOutlineRefresh /> Kiểm tra
                         </button>
                       </div>
                     </div>
 
+                    {batchNeedsReview && (
+                      <p className="tuition-batch-notice" role="alert">Có giao dịch cần đối soát cho mã QR này. Liên hệ trung tâm để kiểm tra khoản đã chuyển.</p>
+                    )}
                     {/* Body: QR + Info side by side */}
                     <div style={{ padding: '20px', display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
                       {/* QR */}
@@ -436,8 +564,8 @@ export default function StudentTuition() {
                             Nội dung CK
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5 }}>{paymentCode}</span>
-                            <button onClick={() => copyToClipboard(paymentCode)}
+                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5, overflowWrap: 'anywhere' }}>{activePayment.code}</span>
+                            <button onClick={() => copyToClipboard(activePayment.code)}
                               style={{
                                 background: 'var(--bg-secondary)', border: 'none', color: 'var(--brand)',
                                 cursor: 'pointer', padding: '4px 10px', borderRadius: 6,
@@ -453,7 +581,7 @@ export default function StudentTuition() {
 
                     {/* Action buttons — mobile only */}
                     <div className="mobile-only" style={{ padding: '0 20px 16px', display: 'flex', gap: 10 }}>
-                      <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: tuitionAmount, tn: paymentCode, bn: paymentConfig.beneficiary })} style={{
+                      <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: activePayment.amount, tn: activePayment.code, bn: paymentConfig.beneficiary })} style={{
                         flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                         padding: '12px 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
                         background: 'var(--brand)', color: 'white',
@@ -465,7 +593,7 @@ export default function StudentTuition() {
                     </div>
 
                     <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
-                      Ghi đúng nội dung CK để hệ thống tự động xác nhận
+                      Chuyển đúng số tiền và giữ nguyên nội dung để hệ thống tự động xác nhận.
                     </div>
                   </div>
                 );
@@ -489,16 +617,16 @@ export default function StudentTuition() {
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng còn phải đóng</div>
                 </div>
               </div>
-              {!nextUnpaidMonth && <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+              {!paymentMonth && <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
                 <HiOutlineCash className="icon" style={{ color: 'var(--brand)' }} />
                 <div>
-                  <div className="count" style={{ color: 'var(--brand)' }}>{formatMoney(tuitionAmount)}</div>
+                  <div className="count" style={{ color: 'var(--brand)' }}>{formatMoney(tuitionForMonth(student, currentMonth, currentYear, paymentConfig?.tuitionAmount))}</div>
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Học phí tháng này</div>
                 </div>
               </div>}
             </div>
 
-            {!nextUnpaidMonth && (
+            {!paymentMonth && (
               <div style={{
                 background: 'rgba(34,197,94,0.08)',
                 border: '1px solid rgba(34,197,94,0.2)', borderRadius: 16,

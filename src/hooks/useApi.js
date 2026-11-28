@@ -8,18 +8,23 @@ export function useApi(endpoint) {
   const [error, setError] = useState(null);
   const latestRequest = useRef({ id: 0 });
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async ({ background = false } = {}) => {
     if (!endpoint) return;
     const requests = latestRequest.current;
     const requestId = ++requests.id;
     try {
-      setLoading(true);
-      setError(null);
+      if (!background) {
+        setLoading(true);
+        setError(null);
+      }
       const result = await api.get(endpoint);
-      if (requestId === requests.id) setData(result);
+      if (requestId === requests.id) {
+        setData(result);
+        setError(null);
+      }
     } catch (err) {
       if (requestId !== requests.id) return;
-      setError(err.message);
+      if (!background) setError(err.message);
       console.error(`Error fetching ${endpoint}:`, err);
     } finally {
       if (requestId === requests.id) setLoading(false);
