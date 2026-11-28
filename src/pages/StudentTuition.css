@@ -297,7 +297,7 @@
 
 .student-transfer-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 29%);
   align-items: start;
   gap: 16px 24px;
   padding: 16px 20px 20px;
@@ -353,6 +353,7 @@
 .manual-transfer-feedback:not(:empty) { margin-top: 6px; }
 
 .student-transfer-qr {
+  place-self: center;
   text-align: center;
 }
 
@@ -962,7 +963,6 @@
 
 @media (max-width: 600px) {
   .student-transfer-layout { grid-template-columns: minmax(0, 1fr); }
-  .student-transfer-qr { justify-self: center; }
   .manual-transfer-field button { min-height: 40px; }
 }
 

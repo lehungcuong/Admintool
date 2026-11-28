@@ -44,7 +44,7 @@ function ManualTransferDetails({ config, payment }) {
 
   return (
     <section className="manual-transfer" aria-labelledby="manual-transfer-title">
-      <h3 id="manual-transfer-title">Nhập tay khi chuyển khoản</h3>
+      <h3 id="manual-transfer-title">Thông tin chuyển khoản</h3>
       <dl className="manual-transfer-recipient">
         <div><dt>Ngân hàng</dt><dd>{config.bankName}</dd></div>
         <div><dt>Chủ tài khoản</dt><dd>{config.beneficiary}</dd></div>
