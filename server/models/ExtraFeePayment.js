@@ -5,6 +5,7 @@ const extraFeePaymentSchema = new mongoose.Schema({
   studentId: { type: String, required: true },
   amount: { type: Number, default: 0 },
   paid: { type: Boolean, default: false },
+  tuitionBatchId: String,
 }, { timestamps: true });
 
 extraFeePaymentSchema.index({ feeId: 1, studentId: 1 }, { unique: true });

@@ -65,19 +65,15 @@ export default function StudentTuition() {
   const [schedules, , schedulesRequest] = useApi('/schedules');
   const [teachers, , teachersRequest] = useApi('/teachers');
   const [extraFees, , feesRequest] = useApi('/extra-fees');
+  const { refetch: refreshFees } = feesRequest;
   const [extraFeePayments, , feePaymentsRequest] = useApi('/extra-fee-payments');
+  const { refetch: refreshFeePayments } = feePaymentsRequest;
   const [config, , configRequest] = useApi('/payment-config');
   const paymentConfig = config.bankAccount && config.bankName ? config : null;
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('tuition');
-  const [selectedTuitionMonth, setSelectedTuitionMonth] = useState(null);
-  const [openTuitionMonth, setOpenTuitionMonth] = useState(null);
-  const [batchSelection, setBatchSelection] = useState(null);
-  const [tuitionBatch, setTuitionBatch] = useState(null);
-  const [showBatchQR, setShowBatchQR] = useState(false);
-  const [creatingBatch, setCreatingBatch] = useState(false);
-  const [batchError, setBatchError] = useState('');
-  const [batchStatus, , { refetch: refreshBatchStatus }] = useApi(tuitionBatch ? `/payments/batches/${tuitionBatch.id}` : null);
+  const [excludedItems, setExcludedItems] = useState([]);
+  const [batchResult, setBatchResult] = useState(null);
   const [bankPicker, setBankPicker] = useState(null); // null or { ba, am, addinfo }
   const [phoneDraft, setPhoneDraft] = useState(null);
   const [phoneError, setPhoneError] = useState('');
@@ -85,12 +81,23 @@ export default function StudentTuition() {
   const editPhoneButton = useRef(null);
   const tuitionRequests = [paymentRequest, feesRequest, feePaymentsRequest, enrollmentsRequest];
   const scheduleRequests = [classesRequest, enrollmentsRequest, schedulesRequest, teachersRequest];
+  const tuitionReady = !tuitionRequests.some(request => request.loading || request.error);
 
   // Tìm học sinh theo studentId từ JWT
   const student = useMemo(() => {
     if (!user?.studentId) return null;
     return students.find(s => s.id === user.studentId) || null;
   }, [students, user]);
+
+  const myEnrollments = useMemo(() => enrollments.filter(e => e.studentId === student?.id), [enrollments, student]);
+  const myExtraFees = useMemo(() => {
+    if (!student) return [];
+    const classIds = myEnrollments.map(enrollment => enrollment.classId);
+    return extraFees.filter(fee => feeAppliesToStudent(fee, student, classIds)).map(fee => {
+      const payment = extraFeePayments.find(p => p.feeId === fee.id && p.studentId === student.id);
+      return { ...fee, amount: payment?.amount ?? fee.amount, paid: payment?.paid || false };
+    });
+  }, [extraFees, extraFeePayments, student, myEnrollments]);
 
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
@@ -132,37 +139,89 @@ export default function StudentTuition() {
   });
   const dueMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status !== 'paid');
   const paidMonths = tuitionMonths.filter(m => m.type !== 'future' && m.status === 'paid').length;
-  const totalDue = dueMonths.reduce((total, period) => total + period.remaining, 0);
+  const dueFees = myExtraFees.filter(fee => !fee.paid && fee.amount > 0);
+  const paidFees = myExtraFees.filter(fee => fee.paid);
+  const dueCount = dueMonths.length + dueFees.length;
+  const totalDue = dueMonths.reduce((total, period) => total + period.remaining, 0)
+    + dueFees.reduce((total, fee) => total + fee.amount, 0);
 
   const level = student ? getLevelInfo(student.level) : { name: '—', color: '#888' };
 
-  const paymentMonth = dueMonths.find(period => period.key === selectedTuitionMonth) ?? dueMonths[0];
-  const batchMode = batchSelection !== null;
-  const batchMonths = dueMonths.filter(period => batchSelection?.includes(period.key));
-  const batchTotal = batchMonths.reduce((total, period) => total + period.remaining, 0);
-  const matchingBatch = tuitionBatch && tuitionBatch.months.length === batchMonths.length
-    && tuitionBatch.months.every(month => batchMonths.some(period =>
-      month.month === period.month && month.year === period.year && month.amount === period.remaining));
-  const showSingleQR = Boolean(paymentMonth && openTuitionMonth === paymentMonth.key);
-  const activeBatch = batchMode && matchingBatch && showBatchQR ? tuitionBatch : null;
-  const activePayment = batchMode
-    ? activeBatch && { code: activeBatch.code, amount: activeBatch.amount, months: activeBatch.months }
-    : showSingleQR && {
-      code: `EH ${user.username} ${paymentMonth.month} ${paymentMonth.year}`,
-      amount: paymentMonth.remaining,
-      months: [paymentMonth],
-    };
-  const showTuitionPayment = Boolean(activePayment);
-  const batchNeedsReview = activeBatch && batchStatus.id === activeBatch.id && batchStatus.reconciliationRequired;
+  const selectedMonths = dueMonths.filter(period => !excludedItems.includes(period.key));
+  const selectedFees = dueFees.filter(fee => !excludedItems.includes(fee.id));
+  const selectedCount = selectedMonths.length + selectedFees.length;
+  const selectedTotal = selectedMonths.reduce((total, period) => total + period.remaining, 0)
+    + selectedFees.reduce((total, fee) => total + fee.amount, 0);
+  const singleMonth = selectedCount === 1 && selectedMonths[0];
+  const batchKey = selectedMonths.length > 1 || selectedFees.length
+    ? JSON.stringify({
+      months: selectedMonths.map(({ month, year, remaining }) => ({ month, year, amount: remaining })),
+      fees: selectedFees.map(({ id, amount }) => ({ feeId: id, amount })).sort((a, b) => a.feeId.localeCompare(b.feeId)),
+    })
+    : null;
+  const resolvedBatchKey = batchResult?.key;
+  const currentBatchResult = batchKey && batchKey === resolvedBatchKey ? batchResult : null;
+  const activeBatch = currentBatchResult?.batch;
+  const activePayment = activeBatch ?? (singleMonth && {
+    code: `EH ${user.username} ${singleMonth.month} ${singleMonth.year}`,
+    amount: singleMonth.remaining,
+    months: [singleMonth],
+    fees: [],
+  });
+  const canPrepareQR = Boolean(activeTab === 'tuition' && tuitionReady && paymentConfig && student);
+  const showTuitionPayment = Boolean(canPrepareQR && activePayment);
+  const lastBatch = batchResult?.batch;
+  const [batchStatus, , { refetch: refreshBatchStatus }] = useApi(lastBatch ? `/payments/batches/${lastBatch.id}` : null);
+  const batchNeedsReview = lastBatch && batchStatus.id === lastBatch.id && batchStatus.reconciliationRequired;
   const qrUrl = paymentConfig && activePayment
     ? `https://qr.sepay.vn/img?acc=${paymentConfig.bankAccount}&bank=${paymentConfig.bankName}&amount=${activePayment.amount}&des=${encodeURIComponent(activePayment.code)}`
     : '';
+
+  useEffect(() => {
+    if (!canPrepareQR || !batchKey || batchKey === resolvedBatchKey) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const selected = JSON.parse(batchKey);
+      try {
+        const batch = await api.post('/payments/batches', {
+          months: selected.months.map(({ month, year }) => ({ month, year })),
+          feeIds: selected.fees.map(fee => fee.feeId),
+        });
+        if (cancelled) return;
+        const quoted = {
+          months: batch.months.map(({ month, year, amount }) => ({ month, year, amount })),
+          fees: (batch.fees || []).map(({ feeId, amount }) => ({ feeId, amount })),
+        };
+        if (JSON.stringify(quoted) !== batchKey) {
+          setBatchResult({ key: batchKey, error: 'Số tiền còn thiếu đã thay đổi. Hãy kiểm tra lại các khoản đã chọn.' });
+          refreshPayments({ background: true });
+          refreshFeePayments({ background: true });
+          refreshFees({ background: true });
+          return;
+        }
+        setBatchResult({ key: batchKey, batch });
+      } catch (error) {
+        if (cancelled) return;
+        setBatchResult({ key: batchKey, error: error.message });
+        refreshPayments({ background: true });
+        refreshFeePayments({ background: true });
+        refreshFees({ background: true });
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [canPrepareQR, batchKey, resolvedBatchKey, refreshPayments, refreshFeePayments, refreshFees]);
 
   useEffect(() => {
     if (activeTab !== 'tuition' || !showTuitionPayment) return;
     const checkPayment = () => {
       if (document.visibilityState !== 'visible') return;
       refreshPayments({ background: true });
+      refreshFeePayments({ background: true });
       refreshBatchStatus({ background: true });
     };
     const timer = window.setInterval(checkPayment, 15000);
@@ -171,44 +230,11 @@ export default function StudentTuition() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', checkPayment);
     };
-  }, [activeTab, showTuitionPayment, refreshPayments, refreshBatchStatus]);
+  }, [activeTab, showTuitionPayment, refreshPayments, refreshFeePayments, refreshBatchStatus]);
 
-  function toggleBatchMode() {
-    setBatchSelection(batchMode ? null : dueMonths.map(period => period.key));
-    setOpenTuitionMonth(null);
-    resetBatchQR();
-  }
-
-  function resetBatchQR() {
-    setTuitionBatch(null);
-    setShowBatchQR(false);
-    setBatchError('');
+  function togglePaymentItem(key) {
+    setExcludedItems(excluded => excluded.includes(key) ? excluded.filter(item => item !== key) : [...excluded, key]);
     setCopied(false);
-  }
-
-  function toggleBatchMonth(key) {
-    setBatchSelection(selection => selection.includes(key) ? selection.filter(item => item !== key) : [...selection, key]);
-    resetBatchQR();
-  }
-
-  async function openBatchQR() {
-    if (creatingBatch || batchMonths.length < 2) return;
-    if (matchingBatch) {
-      setShowBatchQR(open => !open);
-      return;
-    }
-    setCreatingBatch(true);
-    setBatchError('');
-    try {
-      const batch = await api.post('/payments/batches', { months: batchMonths.map(({ month, year }) => ({ month, year })) });
-      setTuitionBatch(batch);
-      setShowBatchQR(true);
-    } catch (error) {
-      setBatchError(error.message);
-      refreshPayments({ background: true });
-    } finally {
-      setCreatingBatch(false);
-    }
   }
 
   const copyToClipboard = (text) => {
@@ -218,11 +244,6 @@ export default function StudentTuition() {
   };
 
   // === Student's enrolled classes & schedule ===
-  const myEnrollments = useMemo(() => {
-    if (!student) return [];
-    return enrollments.filter(e => e.studentId === student.id);
-  }, [enrollments, student]);
-
   const myClasses = useMemo(() => {
     const classIds = myEnrollments.map(e => e.classId);
     return classes.filter(c => classIds.includes(c.id));
@@ -240,16 +261,6 @@ export default function StudentTuition() {
       return (a.time || '').localeCompare(b.time || '');
     });
   }, [schedules, myClasses]);
-
-  // Extra fees for this student
-  const myExtraFees = useMemo(() => {
-    if (!student) return [];
-    const classIds = myEnrollments.map(enrollment => enrollment.classId);
-    return extraFees.filter(fee => feeAppliesToStudent(fee, student, classIds)).map(fee => {
-      const payment = extraFeePayments.find(p => p.feeId === fee.id && p.studentId === student.id);
-      return { ...fee, amount: payment?.amount ?? fee.amount, paid: payment?.paid || false };
-    });
-  }, [extraFees, extraFeePayments, student, myEnrollments]);
 
   const formatMoney = (v) => new Intl.NumberFormat('vi-VN').format(v) + 'đ';
 
@@ -412,82 +423,72 @@ export default function StudentTuition() {
         </div>
 
         {/* === TAB: Học phí === */}
-        {activeTab === 'tuition' && (tuitionRequests.some(request => request.loading || request.error) ? (
+        {activeTab === 'tuition' && (!tuitionReady ? (
           <RequestState requests={tuitionRequests} loadingText="Đang tải học phí…" errorText="Không thể tải học phí." />
         ) : (
           <>
-            {paymentMonth && (
+            {dueCount > 0 && (
               <section className="student-payment-due" aria-labelledby="student-due-title">
                 <div>
-                  <h3 id="student-due-title">Tổng học phí còn thiếu</h3>
-                  <p>{dueMonths.length} tháng còn phải đóng</p>
+                  <h3 id="student-due-title">Tổng còn phải đóng</h3>
+                  <p>{[
+                    dueMonths.length ? `${dueMonths.length} tháng học phí` : '',
+                    dueFees.length ? `${dueFees.length} khoản phí phát sinh` : '',
+                  ].filter(Boolean).join(' · ')}</p>
                 </div>
                 <strong>{formatMoney(totalDue)}</strong>
-                {(dueMonths.length > 1 || batchMode) && (
-                  <button type="button" className="btn btn-secondary btn-sm tuition-mode-button" onClick={toggleBatchMode} disabled={creatingBatch}>
-                    {batchMode ? 'Đóng từng tháng' : 'Đóng nhiều tháng bằng một mã QR'}
-                  </button>
-                )}
-                {batchMode ? (
-                  <fieldset className="student-batch-months" disabled={creatingBatch}>
-                    <legend>Chọn các tháng muốn đóng</legend>
-                    {dueMonths.map(period => (
-                      <label key={period.key}>
-                        <input type="checkbox" checked={batchSelection.includes(period.key)} onChange={() => toggleBatchMonth(period.key)} />
-                        <span>{MONTH_NAMES[period.month - 1]}/{period.year}</span>
-                        <span>{formatMoney(period.remaining)}</span>
-                      </label>
-                    ))}
-                    <div className="student-batch-actions">
-                      <div>
-                        <p>Tổng {batchMonths.length} tháng đã chọn</p>
-                        <strong>{formatMoney(batchTotal)}</strong>
-                      </div>
-                      <button type="button" className="btn btn-primary" onClick={openBatchQR} disabled={batchMonths.length < 2 || creatingBatch}
-                        aria-expanded={Boolean(activeBatch)} aria-controls="student-tuition-payment">
-                        <HiOutlineQrcode aria-hidden="true" />
-                        {creatingBatch ? 'Đang tạo…' : activeBatch ? 'Ẩn mã QR' : 'Tạo mã QR'}
-                      </button>
-                    </div>
-                    {batchError && <p className="error-text" role="alert">{batchError}</p>}
-                  </fieldset>
-                ) : <div className="student-payment-choice">
-                  {dueMonths.length > 1 ? (
-                    <div>
-                      <label htmlFor="tuition-payment-month">Tháng muốn đóng</label>
-                      <select id="tuition-payment-month" className="form-select" value={paymentMonth.key}
-                        onChange={event => {
-                          const monthKey = event.target.value;
-                          setSelectedTuitionMonth(monthKey);
-                          if (showSingleQR) setOpenTuitionMonth(monthKey);
-                          setCopied(false);
-                        }}>
-                        {dueMonths.map(period => (
-                          <option key={period.key} value={period.key}>
-                            {MONTH_NAMES[period.month - 1]}/{period.year} · {formatMoney(period.remaining)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <p>{MONTH_NAMES[paymentMonth.month - 1]}/{paymentMonth.year}</p>
+                <fieldset className="student-batch-months">
+                  <legend>Chọn khoản muốn đóng</legend>
+                  {dueCount > 1 && (
+                    <button type="button" className="btn btn-secondary btn-sm student-select-all" onClick={() => {
+                      setExcludedItems(selectedCount === dueCount ? [...dueMonths.map(item => item.key), ...dueFees.map(fee => fee.id)] : []);
+                      setCopied(false);
+                    }}>
+                      {selectedCount === dueCount ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                    </button>
                   )}
-                  <button type="button" className="btn btn-primary" aria-expanded={showSingleQR}
-                    aria-controls="student-tuition-payment"
-                    onClick={() => setOpenTuitionMonth(showSingleQR ? null : paymentMonth.key)}>
-                    <HiOutlineQrcode aria-hidden="true" /> {showSingleQR ? 'Ẩn mã QR' : 'Thanh toán'}
-                  </button>
-                </div>}
+                  {dueMonths.length > 0 && <p className="student-payment-category">Học phí</p>}
+                  {dueMonths.map(period => (
+                    <label key={period.key}>
+                      <input type="checkbox" checked={!excludedItems.includes(period.key)} onChange={() => togglePaymentItem(period.key)} />
+                      <span>{MONTH_NAMES[period.month - 1]}/{period.year}</span>
+                      <span>{formatMoney(period.remaining)}</span>
+                    </label>
+                  ))}
+                  {dueFees.length > 0 && <p className="student-payment-category">Phí phát sinh</p>}
+                  {dueFees.map(fee => (
+                    <label key={fee.id}>
+                      <input type="checkbox" checked={!excludedItems.includes(fee.id)} onChange={() => togglePaymentItem(fee.id)} />
+                      <span>
+                        {fee.name}
+                        {fee.description && fee.description !== fee.name && <small>{fee.description}</small>}
+                      </span>
+                      <span>{formatMoney(fee.amount)}</span>
+                    </label>
+                  ))}
+                  <div className="student-batch-total">
+                    <p>{selectedCount ? `Tổng ${selectedCount} khoản đã chọn` : 'Chọn ít nhất một khoản để hiện mã QR.'}</p>
+                    {selectedCount > 0 && <strong>{formatMoney(selectedTotal)}</strong>}
+                  </div>
+                </fieldset>
               </section>
             )}
-            {!paymentConfig && !showTuitionPayment && myExtraFees.some(fee => !fee.paid) && (
+            {!paymentConfig && selectedCount > 0 && (
               <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
             )}
-            <div id="student-tuition-payment" className="student-tuition-payment" hidden={!showTuitionPayment}>
-              {showTuitionPayment && !paymentConfig && (
-                <RequestState requests={[configRequest]} loadingText="Đang tải thông tin thanh toán…" errorText="Không thể tải thông tin thanh toán." />
+            {batchNeedsReview && (
+              <p className="tuition-batch-notice" role="alert">Có giao dịch cần đối soát. Liên hệ trung tâm để kiểm tra khoản đã chuyển.</p>
+            )}
+            <div id="student-tuition-payment" className="student-tuition-payment" hidden={!showTuitionPayment && !(canPrepareQR && batchKey)}>
+              {canPrepareQR && batchKey && !activeBatch && (
+                currentBatchResult?.error ? (
+                  <div className="tuition-qr-feedback">
+                    <p role="alert">{currentBatchResult.error}</p>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBatchResult(null)}>Thử lại</button>
+                  </div>
+                ) : <p className="tuition-qr-feedback" role="status">Đang tạo mã QR…</p>
               )}
-              {activePayment && paymentConfig && (() => {
+              {showTuitionPayment && (() => {
                 return (
                   <div style={{
                     background: 'var(--bg-card)',
@@ -504,16 +505,21 @@ export default function StudentTuition() {
                     }}>
                       <div>
                         <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <HiOutlineCash /> Thanh toán học phí
+                          <HiOutlineQrcode aria-hidden="true" /> Thanh toán các khoản đã chọn
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {activePayment.months.map(period => `${MONTH_NAMES[period.month - 1]}/${period.year}`).join(' · ')}
+                          {[
+                            ...activePayment.months.map(period => `${MONTH_NAMES[period.month - 1]}/${period.year}`),
+                            ...(activePayment.fees?.length ? [`${activePayment.fees.length} khoản phí phát sinh`] : []),
+                          ].join(' · ')}
                         </div>
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(activePayment.amount)}</div>
                         <button type="button" onClick={() => {
                           refreshPayments();
+                          refreshFeePayments();
+                          refreshFees({ background: true });
                           if (activeBatch) refreshBatchStatus();
                         }}
                           style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
@@ -522,9 +528,15 @@ export default function StudentTuition() {
                       </div>
                     </div>
 
-                    {batchNeedsReview && (
-                      <p className="tuition-batch-notice" role="alert">Có giao dịch cần đối soát cho mã QR này. Liên hệ trung tâm để kiểm tra khoản đã chuyển.</p>
-                    )}
+                    <div className="mobile-only student-bank-action">
+                      <button type="button" className="btn btn-primary" onClick={() => setBankPicker({
+                        ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(),
+                        am: activePayment.amount, tn: activePayment.code, bn: paymentConfig.beneficiary, tuition: true,
+                      })}>
+                        <HiOutlineLibrary aria-hidden="true" /> Mở app ngân hàng
+                      </button>
+                    </div>
+
                     {/* Body: QR + Info side by side */}
                     <div style={{ padding: '20px', display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
                       {/* QR */}
@@ -572,24 +584,11 @@ export default function StudentTuition() {
                                 fontSize: '0.72rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3,
                                 transition: 'all 0.2s',
                               }}>
-                              <HiOutlineClipboard /> {copied ? '✓' : 'Copy'}
+                              <HiOutlineClipboard aria-hidden="true" /> {copied ? 'Đã chép' : 'Sao chép'}
                             </button>
                           </div>
                         </div>
                       </div>
-                    </div>
-
-                    {/* Action buttons — mobile only */}
-                    <div className="mobile-only" style={{ padding: '0 20px 16px', display: 'flex', gap: 10 }}>
-                      <button onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: activePayment.amount, tn: activePayment.code, bn: paymentConfig.beneficiary })} style={{
-                        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                        padding: '12px 16px', borderRadius: 10, border: 'none', cursor: 'pointer',
-                        background: 'var(--brand)', color: 'white',
-                        fontWeight: 700, fontSize: '0.88rem',
-                        boxShadow: '0 4px 12px rgb(var(--brand-rgb) / 0.4)',
-                      }}>
-                        🏦 Mở app ngân hàng
-                      </button>
                     </div>
 
                     <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
@@ -617,7 +616,7 @@ export default function StudentTuition() {
                   <div className="text" style={{ color: 'var(--text-muted)' }}>Tháng còn phải đóng</div>
                 </div>
               </div>
-              {!paymentMonth && <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+              {!dueMonths.length && <div className="summary-item" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
                 <HiOutlineCash className="icon" style={{ color: 'var(--brand)' }} />
                 <div>
                   <div className="count" style={{ color: 'var(--brand)' }}>{formatMoney(tuitionForMonth(student, currentMonth, currentYear, paymentConfig?.tuitionAmount))}</div>
@@ -626,100 +625,27 @@ export default function StudentTuition() {
               </div>}
             </div>
 
-            {!paymentMonth && (
+            {!dueCount && (
               <div style={{
                 background: 'rgba(34,197,94,0.08)',
                 border: '1px solid rgba(34,197,94,0.2)', borderRadius: 16,
                 padding: '24px', textAlign: 'center',
               }}>
                 <div style={{ fontSize: '2rem', marginBottom: 8 }}>✓</div>
-                <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--accent-green)' }}>Đã đóng đủ học phí!</div>
+                <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--accent-green)' }}>Đã thanh toán đủ các khoản</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 4 }}>Cảm ơn bạn đã đóng đầy đủ.</div>
               </div>
             )}
 
-            {/* Extra Fees */}
-            {myExtraFees.length > 0 && (
-              <div className="schedule-section" style={{ marginTop: 16 }}>
-                <h3><HiOutlineCollection /> Phí phát sinh</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {myExtraFees.map(fee => {
-                    const shortId = fee.id.slice(-6).toUpperCase();
-                    const feePayCode = user?.username ? `EH ${user.username.toUpperCase()} PHI${shortId}` : '';
-                    const feeQrUrl = paymentConfig && !fee.paid
-                      ? `https://qr.sepay.vn/img?acc=${paymentConfig.bankAccount}&bank=${paymentConfig.bankName}&amount=${fee.amount}&des=${encodeURIComponent(feePayCode)}`
-                      : '';
-
-                    if (fee.paid) {
-                      return (
-                        <div key={fee.id} style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          background: 'rgba(34,197,94,0.04)', border: '1px solid rgba(34,197,94,0.15)',
-                          borderRadius: 12, padding: '12px 16px',
-                        }}>
-                          <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>{fee.name}</div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{formatMoney(fee.amount)}</span>
-                            <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: '0.7rem', fontWeight: 700, background: 'rgba(34,197,94,0.15)', color: 'var(--accent-green)' }}>✓ Đã đóng</span>
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    // Unpaid — premium compact card
-                    return (
-                      <div key={fee.id} style={{
-                        background: 'var(--bg-card)',
-                        border: '1px solid rgba(239,68,68,0.15)', borderRadius: 12, overflow: 'hidden',
-                      }}>
-                        <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>{fee.name}</div>
-                            {fee.description && <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>{fee.description}</div>}
-                          </div>
-                          <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--accent-red)' }}>{formatMoney(fee.amount)}</div>
-                        </div>
-
-                        {paymentConfig && (
-                          <div style={{ padding: '0 16px 14px', display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-                            {/* Small QR */}
-                            <div style={{ padding: 4, background: '#fff', borderRadius: 8, display: 'inline-block', flexShrink: 0 }}>
-                              <img src={feeQrUrl} alt="QR" style={{ width: 100, height: 100, display: 'block', borderRadius: 4 }} />
-                            </div>
-
-                            <div style={{ flex: 1, minWidth: 140, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                              {/* Transfer code */}
-                              <div style={{
-                                padding: '6px 10px', borderRadius: 6,
-                                background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.15)',
-                              }}>
-                                <div style={{ fontSize: '0.58rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>Nội dung CK</div>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 2 }}>
-                                  <span style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--brand)', letterSpacing: 0.3 }}>{feePayCode}</span>
-                                  <button onClick={() => { navigator.clipboard.writeText(feePayCode); addToast('Đã copy!'); }}
-                                    style={{ background: 'none', border: 'none', color: 'var(--brand)', cursor: 'pointer', padding: 2, fontSize: '0.78rem' }}>
-                                    <HiOutlineClipboard />
-                                  </button>
-                                </div>
-                              </div>
-
-                              {/* Bank app button — mobile only */}
-                              <button className="mobile-only" onClick={() => setBankPicker({ ba: paymentConfig.bankAccount, bankId: paymentConfig.bankName.toLowerCase(), am: fee.amount, tn: feePayCode, bn: paymentConfig.beneficiary })} style={{
-                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%',
-                                padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
-                                background: 'var(--brand)', color: 'white',
-                                fontWeight: 600, fontSize: '0.78rem',
-                                boxShadow: '0 2px 8px rgb(var(--brand-rgb) / 0.35)',
-                              }}>
-                                🏦 Mở app ngân hàng
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+            {paidFees.length > 0 && (
+              <div className="schedule-section paid-fees">
+                <h3><HiOutlineCollection /> Phí phát sinh đã đóng</h3>
+                {paidFees.map(fee => (
+                  <div key={fee.id} className="paid-fee-row">
+                    <span>{fee.name}</span>
+                    <strong>{formatMoney(fee.amount)}</strong>
+                  </div>
+                ))}
               </div>
             )}
             {/* Payment Timeline */}
@@ -860,7 +786,7 @@ export default function StudentTuition() {
       </div>
 
       {/* Bank Picker Modal */}
-      {bankPicker && (
+      {bankPicker && (!bankPicker.tuition || (showTuitionPayment && activePayment.code === bankPicker.tn)) && (
         <div onClick={() => setBankPicker(null)} style={{
           position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'flex-end', justifyContent: 'center',

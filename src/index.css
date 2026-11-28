@@ -846,6 +846,60 @@ dialog.action-confirmation {
   margin-bottom: 24px;
 }
 
+.debt-summary {
+  margin-bottom: 24px;
+  border-left: 4px solid var(--brand);
+}
+
+.debt-summary-heading {
+  margin-bottom: 14px;
+}
+
+.debt-summary-heading h2 {
+  font-size: 1.05rem;
+}
+
+.debt-summary-heading p {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.debt-summary-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.debt-summary-values > div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-glass);
+}
+
+.debt-summary-values .debt-summary-total { background: var(--brand-soft); }
+.debt-summary-values dt { color: var(--text-secondary); font-size: 0.78rem; }
+.debt-summary-values dd { margin-top: 4px; font-weight: 700; font-size: clamp(0.95rem, 2vw, 1.35rem); overflow-wrap: anywhere; }
+.debt-summary-total dd { color: var(--brand); }
+.debt-summary-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  min-height: 32px;
+  color: var(--brand);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.student-debt-filters {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.student-debt-filters .tab { min-height: 40px; }
+
 @media (max-width: 768px) {
   .main-content {
     padding: 70px 16px 24px;
@@ -980,6 +1034,9 @@ dialog.action-confirmation {
 }
 
 @media (max-width: 480px) {
+  .debt-summary-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .debt-summary-total { grid-column: 1 / -1; }
+
   .main-content {
     padding: 66px 12px 20px;
   }

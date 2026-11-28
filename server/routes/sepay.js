@@ -60,6 +60,9 @@ export async function handleSePay(req, res) {
       const sepayId = String(id ?? '').trim();
       const transactionKey = sepayId ? `sepay:${sepayId}` : `reference:${reference}`;
       const reason = await settleTuitionBatch(batchId, transactionKey, { amount, reference, paidAt, gateway: bank });
+      if (reason === 'tuition_batch_fees_need_review') {
+        return res.json({ success: true, outcome: 'review', type: 'tuition_batch', reason });
+      }
       return reason ? ignored(res, reason) : res.json({ success: true, outcome: 'recorded', type: 'tuition_batch' });
     }
 

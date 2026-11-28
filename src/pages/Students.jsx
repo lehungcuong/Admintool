@@ -1,4 +1,5 @@
-import { useState, useRef } from 'react';
+import { useMemo, useState, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../contexts/AuthContext';
@@ -8,8 +9,8 @@ import ConfirmationDialog from '../components/ConfirmationDialog';
 import PaymentStatus from '../components/PaymentStatus';
 import { CLASS_LEVELS, getLevelInfo } from '../utils/data';
 import { normalizeSearchText } from '../utils/text';
-import { remainingTuition, tuitionForMonth, tuitionStatus } from '../utils/tuition';
-import { feeAppliesToStudent } from '../utils/fees';
+import { tuitionForMonth, tuitionStatus } from '../utils/tuition';
+import { getUnpaidItems, indexDebts } from '../utils/debts';
 import { ROLES } from '../utils/roles';
 import { HiOutlineSearch, HiOutlinePlus, HiOutlinePencil, HiOutlineTrash, HiOutlineUpload, HiOutlineDownload, HiOutlineKey, HiOutlineCash, HiOutlineExclamationCircle, HiOutlineCheck } from 'react-icons/hi';
 
@@ -35,17 +36,32 @@ const STATUS_MAP = {
   'tạm nghỉ': 'inactive', 'tam nghi': 'inactive', 'inactive': 'inactive', 'nghỉ': 'inactive',
 };
 
+const debtFilters = [
+  { value: 'all', label: 'Tất cả' },
+  { value: 'outstanding', label: 'Còn nợ' },
+  { value: 'settled', label: 'Đã đóng đủ' },
+];
+
 export default function Students() {
   const { user } = useAuth();
   const canConfirmTuition = [ROLES.ADMIN, ROLES.ACCOUNTANT].includes(user?.role);
-  const [students, , { refetch }] = useApi('/students');
+  const [students, , studentsRequest] = useApi('/students');
+  const { refetch } = studentsRequest;
   const [payments, setPayments, { loading: loadingPayments, error: paymentError, refetch: refetchPayments }] = useApi('/payments');
-  const [extraFees] = useApi('/extra-fees');
-  const [extraFeePayments] = useApi('/extra-fee-payments');
-  const [enrollments] = useApi('/enrollments');
+  const [extraFees, , extraFeesRequest] = useApi('/extra-fees');
+  const [extraFeePayments, , feePaymentsRequest] = useApi('/extra-fee-payments');
+  const [enrollments, , enrollmentsRequest] = useApi('/enrollments');
   const [classes] = useApi('/classes');
+  const [paymentConfig, , configRequest] = useApi('/payment-config');
+  const detailRequests = [extraFeesRequest, feePaymentsRequest, enrollmentsRequest, configRequest];
+  const detailsLoading = loadingPayments || detailRequests.some(request => request.loading);
+  const detailsError = paymentError || detailRequests.some(request => request.error);
   const [search, setSearch] = useState('');
   const [filterLevel, setFilterLevel] = useState('all');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedDebtFilter = searchParams.get('debt');
+  const debtFilter = debtFilters.find(filter => filter.value === requestedDebtFilter)?.value ?? 'all';
+  const isDebtFiltered = debtFilter !== 'all';
   const [modal, setModal] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
   const [importData, setImportData] = useState([]);
@@ -59,8 +75,23 @@ export default function Students() {
   const [voidingPayment, setVoidingPayment] = useState(false);
   const [voidError, setVoidError] = useState('');
 
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentMonth = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+  const defaultAmount = paymentConfig.tuitionAmount;
+  const debtIndex = useMemo(
+    () => indexDebts({ payments, extraFees, extraFeePayments, enrollments }),
+    [payments, extraFees, extraFeePayments, enrollments],
+  );
+  const debtByStudent = useMemo(() => {
+    if (!isDebtFiltered || detailsLoading || detailsError) return new Map();
+    return new Map(students.map(student => {
+      const items = getUnpaidItems(student, debtIndex, currentMonth, currentYear, defaultAmount);
+      return [student.id, items.reduce((total, item) => total + item.amount, 0)];
+    }));
+  }, [isDebtFiltered, detailsLoading, detailsError, students, debtIndex, currentMonth, currentYear, defaultAmount]);
+  const listLoading = studentsRequest.loading || (isDebtFiltered && detailsLoading);
+  const listError = studentsRequest.error || (isDebtFiltered && detailsError);
   const classNames = new Map(classes.map(cls => [cls.id, cls.name]));
   const classesByStudent = new Map();
   for (const { studentId, classId } of enrollments) {
@@ -72,41 +103,19 @@ export default function Students() {
 
   const formatMoney = (n) => n?.toLocaleString('vi-VN') + 'đ';
 
-  // Get all unpaid items for a student
-  const getUnpaidItems = (student) => {
-    if (!student) return [];
-    const items = [];
-
-    // 1) Unpaid monthly tuition — count back from current month to enrollment
-    const enrollDate = new Date(student.enrolledAt || student.createdAt);
-    const startMonth = !isNaN(enrollDate.getTime()) ? enrollDate.getMonth() + 1 : currentMonth;
-    const startYear = !isNaN(enrollDate.getTime()) ? enrollDate.getFullYear() : currentYear;
-    const studentPayments = new Map(payments.filter(p => p.studentId === student.id).map(p => [`${p.month}-${p.year}`, p]));
-    const firstMonth = startYear * 12 + startMonth - 1;
-    for (let period = currentYear * 12 + currentMonth - 1; period >= firstMonth; period--) {
-      const month = period % 12 + 1;
-      const year = Math.floor(period / 12);
-      const key = `${month}-${year}`;
-      const payment = studentPayments.get(key);
-      const expected = tuitionForMonth(student, month, year);
-      const status = tuitionStatus(payment, expected);
-      if (status === 'paid') continue;
-      const amount = remainingTuition(payment, expected);
-      const partial = status === 'partial';
-      items.push({ key, type: partial ? 'partial' : 'tuition', label: `Học phí T${month}/${year}${partial ? ' (1 phần)' : ''}`, amount, month, year });
-    }
-
-    // 2) Unpaid extra fees
-    const classIds = enrollments.filter(record => record.studentId === student.id).map(record => record.classId);
-    extraFees.filter(fee => feeAppliesToStudent(fee, student, classIds)).forEach(fee => {
-      const rec = extraFeePayments.find(p => p.feeId === fee.id && p.studentId === student.id);
-      if (!rec?.paid) {
-        items.push({ key: `fee-${fee.id}`, type: 'extra', label: fee.name, amount: rec?.amount ?? fee.amount });
-      }
+  function selectDebtFilter(value) {
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      if (value === 'all') next.delete('debt');
+      else next.set('debt', value);
+      return next;
     });
+  }
 
-    return items;
-  };
+  function retryDebtData() {
+    if (paymentError) refetchPayments();
+    detailRequests.filter(request => request.error).forEach(request => request.refetch());
+  }
 
   function openDetail(student) {
     setDetailStudent(student);
@@ -114,9 +123,15 @@ export default function Students() {
   }
 
   function renderPaymentStatus(student) {
+    if (isDebtFiltered) {
+      const amount = debtByStudent.get(student.id) ?? 0;
+      return amount > 0
+        ? <span className="badge payment-status-unpaid">Còn nợ {formatMoney(amount)}</span>
+        : <PaymentStatus status="paid" />;
+    }
     if (loadingPayments) return <span className="payment-status-pending">Đang tải…</span>;
     if (paymentError) return <span className="payment-status-pending">Chưa tải được</span>;
-    return <PaymentStatus status={tuitionStatus(paymentThisMonth(student.id), tuitionForMonth(student, currentMonth, currentYear))} />;
+    return <PaymentStatus status={tuitionStatus(paymentThisMonth(student.id), tuitionForMonth(student, currentMonth, currentYear, paymentConfig.tuitionAmount))} />;
   }
 
   async function voidPayment() {
@@ -181,10 +196,12 @@ export default function Students() {
 
   const nameQuery = normalizeSearchText(search);
   const phoneQuery = search.trim();
-  const filtered = students.filter(s => {
+  const filtered = listLoading || listError ? [] : students.filter(s => {
     const matchSearch = normalizeSearchText(s.name).includes(nameQuery) || (s.phone || '').includes(phoneQuery);
     const matchLevel = filterLevel === 'all' || s.level === filterLevel;
-    return matchSearch && matchLevel;
+    const hasDebt = (debtByStudent.get(s.id) ?? 0) > 0;
+    const matchDebt = !isDebtFiltered || (debtFilter === 'outstanding' ? hasDebt : !hasDebt);
+    return matchSearch && matchLevel && matchDebt;
   });
 
   const openAdd = () => {
@@ -319,7 +336,7 @@ export default function Students() {
             <HiOutlineSearch />
             <input aria-label="Tìm kiếm học sinh" placeholder="Tìm kiếm học sinh..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
-          <select className="form-select" style={{ width: 'auto' }} value={filterLevel} onChange={e => setFilterLevel(e.target.value)}>
+          <select className="form-select" aria-label="Lọc theo cấp độ" style={{ width: 'auto' }} value={filterLevel} onChange={e => setFilterLevel(e.target.value)}>
             <option value="all">Tất cả cấp độ</option>
             {CLASS_LEVELS.map(l => (
               <option key={l.id} value={l.id}>{l.name}</option>
@@ -346,6 +363,15 @@ export default function Students() {
         </div>
       </div>
 
+      <div className="tabs student-debt-filters" role="group" aria-label="Lọc theo công nợ">
+        {debtFilters.map(({ value, label }) => (
+          <button key={value} type="button" className={`tab ${debtFilter === value ? 'active' : ''}`}
+            aria-pressed={debtFilter === value} onClick={() => selectDebtFilter(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       <div className="table-container student-table-desktop">
         <table>
           <thead>
@@ -355,7 +381,7 @@ export default function Students() {
               <th>Ngày sinh</th>
               <th>Cấp độ</th>
               <th>Trạng thái</th>
-              <th>Học phí (T{currentMonth})</th>
+              <th>{isDebtFiltered ? 'Công nợ' : `Học phí (T${currentMonth})`}</th>
               <th>Thao tác</th>
             </tr>
           </thead>
@@ -409,7 +435,7 @@ export default function Students() {
                 {student.status !== 'active' && <span className="badge badge-inactive">Tạm nghỉ</span>}
               </div>
               <div className="student-list-footer">
-                <div className="student-list-tuition"><span>Học phí T{currentMonth}</span>{renderPaymentStatus(student)}</div>
+                <div className="student-list-tuition"><span>{isDebtFiltered ? 'Công nợ' : `Học phí T${currentMonth}`}</span>{renderPaymentStatus(student)}</div>
                 <div className="actions-cell">
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openDetail(student)} aria-label={`Chi tiết ${student.name}`}>Chi tiết</button>
                   <button type="button" className="btn-icon" onClick={() => openEdit(student)} aria-label={`Sửa ${student.name}`}><HiOutlinePencil /></button>
@@ -420,7 +446,17 @@ export default function Students() {
           );
         })}
       </div>
-      {filtered.length === 0 && (
+      {listLoading ? (
+        <p className="empty-state" role="status">Đang tải danh sách học sinh…</p>
+      ) : listError ? (
+        <div className="empty-state">
+          <p role="alert">Không thể tải danh sách học sinh.</p>
+          <button type="button" className="btn btn-secondary" onClick={() => {
+            if (studentsRequest.error) refetch();
+            if (isDebtFiltered) retryDebtData();
+          }}>Thử lại</button>
+        </div>
+      ) : filtered.length === 0 && (
         <div className="empty-state">
           <HiOutlineSearch style={{ fontSize: '2rem' }} />
           <h3>Không tìm thấy học sinh</h3>
@@ -606,7 +642,7 @@ export default function Students() {
 
       {/* Unpaid Detail Modal */}
       {modal === 'detail' && detailStudent && (() => {
-        const unpaid = getUnpaidItems(detailStudent);
+        const unpaid = getUnpaidItems(detailStudent, debtIndex, currentMonth, currentYear, paymentConfig.tuitionAmount);
         const total = unpaid.reduce((s, i) => s + i.amount, 0);
         const level = getLevelInfo(detailStudent.level);
         const currentPayment = paymentThisMonth(detailStudent.id);
@@ -638,12 +674,12 @@ export default function Students() {
                 </div>
               </div>
 
-              {loadingPayments ? (
-                <p role="status">Đang tải học phí…</p>
-              ) : paymentError ? (
+              {detailsLoading ? (
+                <p role="status">Đang tải công nợ…</p>
+              ) : detailsError ? (
                 <div className="student-due-actions">
-                  <p role="alert">Không thể tải học phí.</p>
-                  <button className="btn btn-secondary btn-sm" onClick={refetchPayments}>Thử lại</button>
+                  <p role="alert">Không thể tải công nợ.</p>
+                  <button className="btn btn-secondary btn-sm" onClick={retryDebtData}>Thử lại</button>
                 </div>
               ) : unpaid.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--accent-green)' }}>
