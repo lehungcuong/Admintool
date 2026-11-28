@@ -283,6 +283,90 @@
 .student-tuition-payment { margin-bottom: 16px; }
 .student-bank-action { padding: 12px 20px 0; }
 .student-bank-action .btn { width: 100%; justify-content: center; min-height: 44px; }
+.student-transfer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  background: var(--bg-card-hover);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.student-transfer-header .btn { flex-shrink: 0; }
+
+.student-transfer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px 24px;
+  padding: 16px 20px 20px;
+}
+
+.manual-transfer h3 { font-size: 1rem; }
+
+.manual-transfer-recipient {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 8px 0 12px;
+}
+
+.manual-transfer dt,
+.manual-transfer-note,
+.manual-transfer-feedback,
+.student-transfer-qr figcaption {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.manual-transfer-recipient dd { font-weight: 600; }
+.manual-transfer-fields { display: grid; gap: 8px; }
+
+.manual-transfer-field {
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-glass);
+}
+
+.manual-transfer-field dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.manual-transfer-field bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  user-select: text;
+}
+
+.manual-transfer-field button { min-height: 36px; white-space: nowrap; }
+.manual-transfer-amount { background: var(--brand-soft); border-color: var(--border-active); }
+.manual-transfer-amount bdi { color: var(--brand); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.manual-transfer-code bdi { font-family: ui-monospace, 'Consolas', monospace; font-size: 0.87rem; }
+.manual-transfer-note { margin-top: 10px; }
+.manual-transfer-feedback:not(:empty) { margin-top: 6px; }
+
+.student-transfer-qr {
+  text-align: center;
+}
+
+.student-transfer-qr img {
+  display: block;
+  box-sizing: content-box;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: white;
+  box-shadow: var(--shadow-sm);
+}
+
+.student-transfer-qr figcaption { margin-top: 6px; }
+
 .student-summary-overdue { color: var(--accent-red); background: rgb(239 68 68 / 0.08); border: 1px solid var(--border-color); }
 .student-summary-neutral { color: var(--text-secondary); background: var(--bg-card); border: 1px solid var(--border-color); }
 
@@ -874,6 +958,12 @@
   .student-header-right { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .months-grid { grid-template-columns: repeat(2, 1fr); }
   .stu-schedule-item { flex-direction: column; gap: 6px; }
+}
+
+@media (max-width: 600px) {
+  .student-transfer-layout { grid-template-columns: minmax(0, 1fr); }
+  .student-transfer-qr { justify-self: center; }
+  .manual-transfer-field button { min-height: 40px; }
 }
 
 @media (min-width: 360px) and (max-width: 480px) {

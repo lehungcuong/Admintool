@@ -22,6 +22,52 @@ const MONTH_NAMES = [
   'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'
 ];
 
+const moneyFormatter = new Intl.NumberFormat('vi-VN');
+const formatMoney = amount => `${moneyFormatter.format(amount)}đ`;
+
+function ManualTransferDetails({ config, payment }) {
+  const [feedback, setFeedback] = useState(null);
+  const fields = [
+    { key: 'account', label: 'Số tài khoản', value: config.bankAccount, copyValue: String(config.bankAccount) },
+    { key: 'amount', label: 'Số tiền cần chuyển', value: formatMoney(payment.amount), copyValue: String(payment.amount) },
+    { key: 'code', label: 'Nội dung chuyển khoản', value: payment.code, copyValue: payment.code },
+  ];
+
+  async function copyField(field) {
+    try {
+      await navigator.clipboard.writeText(field.copyValue);
+      setFeedback({ field: field.key, message: `Đã sao chép ${field.label.toLowerCase()}.` });
+    } catch {
+      setFeedback({ message: 'Không thể sao chép tự động. Bạn có thể chọn nội dung trên màn hình để sao chép.' });
+    }
+  }
+
+  return (
+    <section className="manual-transfer" aria-labelledby="manual-transfer-title">
+      <h3 id="manual-transfer-title">Nhập tay khi chuyển khoản</h3>
+      <dl className="manual-transfer-recipient">
+        <div><dt>Ngân hàng</dt><dd>{config.bankName}</dd></div>
+        <div><dt>Chủ tài khoản</dt><dd>{config.beneficiary}</dd></div>
+      </dl>
+      <dl className="manual-transfer-fields">
+        {fields.map(field => (
+          <div className={`manual-transfer-field manual-transfer-${field.key}`} key={field.key}>
+            <dt>{field.label}</dt>
+            <dd>
+              <bdi>{field.value}</bdi>
+              <button type="button" className="btn btn-secondary btn-sm"
+                aria-label={`Sao chép ${field.label.toLowerCase()}`} onClick={() => copyField(field)}>
+                <HiOutlineClipboard aria-hidden="true" /> {feedback?.field === field.key ? 'Đã sao chép' : 'Sao chép'}
+              </button>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="manual-transfer-note">Nhập đúng số tiền và giữ nguyên nội dung để hệ thống tự ghi nhận.</p>
+      <p className="manual-transfer-feedback" role="status">{feedback?.message}</p>
+    </section>
+  );
+}
 
 function RequestState({ requests, loadingText, errorText }) {
   if (requests.some(request => request.loading)) {
@@ -70,7 +116,6 @@ export default function StudentTuition() {
   const { refetch: refreshFeePayments } = feePaymentsRequest;
   const [config, , configRequest] = useApi('/payment-config');
   const paymentConfig = config.bankAccount && config.bankName ? config : null;
-  const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState('tuition');
   const [excludedItems, setExcludedItems] = useState([]);
   const [batchResult, setBatchResult] = useState(null);
@@ -234,14 +279,7 @@ export default function StudentTuition() {
 
   function togglePaymentItem(key) {
     setExcludedItems(excluded => excluded.includes(key) ? excluded.filter(item => item !== key) : [...excluded, key]);
-    setCopied(false);
   }
-
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   // === Student's enrolled classes & schedule ===
   const myClasses = useMemo(() => {
@@ -261,8 +299,6 @@ export default function StudentTuition() {
       return (a.time || '').localeCompare(b.time || '');
     });
   }, [schedules, myClasses]);
-
-  const formatMoney = (v) => new Intl.NumberFormat('vi-VN').format(v) + 'đ';
 
   const getTeacherName = (teacherId) => {
     const t = teachers.find(t => t.id === teacherId);
@@ -442,7 +478,6 @@ export default function StudentTuition() {
                   {dueCount > 1 && (
                     <button type="button" className="btn btn-secondary btn-sm student-select-all" onClick={() => {
                       setExcludedItems(selectedCount === dueCount ? [...dueMonths.map(item => item.key), ...dueFees.map(fee => fee.id)] : []);
-                      setCopied(false);
                     }}>
                       {selectedCount === dueCount ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                     </button>
@@ -497,12 +532,7 @@ export default function StudentTuition() {
                     boxShadow: 'var(--shadow-md)',
                   }}>
                     {/* Header */}
-                    <div style={{
-                      padding: '16px 20px',
-                      background: 'var(--bg-card-hover)',
-                      borderBottom: '1px solid var(--border-color)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    }}>
+                    <div className="student-transfer-header">
                       <div>
                         <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                           <HiOutlineQrcode aria-hidden="true" /> Thanh toán các khoản đã chọn
@@ -514,18 +544,14 @@ export default function StudentTuition() {
                           ].join(' · ')}
                         </div>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>{formatMoney(activePayment.amount)}</div>
-                        <button type="button" onClick={() => {
-                          refreshPayments();
-                          refreshFeePayments();
-                          refreshFees({ background: true });
-                          if (activeBatch) refreshBatchStatus();
-                        }}
-                          style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: 3, marginLeft: 'auto' }}>
-                          <HiOutlineRefresh /> Kiểm tra
-                        </button>
-                      </div>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
+                        refreshPayments();
+                        refreshFeePayments();
+                        refreshFees({ background: true });
+                        if (activeBatch) refreshBatchStatus();
+                      }}>
+                        <HiOutlineRefresh aria-hidden="true" /> Kiểm tra
+                      </button>
                     </div>
 
                     <div className="mobile-only student-bank-action">
@@ -537,62 +563,12 @@ export default function StudentTuition() {
                       </button>
                     </div>
 
-                    {/* Body: QR + Info side by side */}
-                    <div style={{ padding: '20px', display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
-                      {/* QR */}
-                      <div style={{ textAlign: 'center', flexShrink: 0 }}>
-                        <div style={{
-                          padding: 8, background: '#fff', borderRadius: 12,
-                          boxShadow: 'var(--shadow-sm)',
-                          display: 'inline-block',
-                        }}>
-                          <img src={qrUrl} alt="QR" style={{ width: 160, height: 160, display: 'block', borderRadius: 6 }} />
-                        </div>
-                        <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', marginTop: 6 }}>Quét bằng app ngân hàng</div>
-                      </div>
-
-                      {/* Bank details */}
-                      <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {[
-                          { label: 'Ngân hàng', value: paymentConfig.bankName, icon: '🏦' },
-                          { label: 'Số TK', value: paymentConfig.bankAccount, icon: '📋' },
-                          { label: 'Chủ TK', value: paymentConfig.beneficiary, icon: '👤' },
-                        ].map((r, i) => (
-                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: '0.8rem' }}>{r.icon}</span>
-                            <div>
-                              <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>{r.label}</div>
-                              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>{r.value}</div>
-                            </div>
-                          </div>
-                        ))}
-
-                        {/* Transfer content */}
-                        <div style={{
-                          marginTop: 4, padding: '8px 12px', borderRadius: 8,
-                          background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
-                        }}>
-                          <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600, marginBottom: 4 }}>
-                            Nội dung CK
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--brand)', letterSpacing: 0.5, overflowWrap: 'anywhere' }}>{activePayment.code}</span>
-                            <button onClick={() => copyToClipboard(activePayment.code)}
-                              style={{
-                                background: 'var(--bg-secondary)', border: 'none', color: 'var(--brand)',
-                                cursor: 'pointer', padding: '4px 10px', borderRadius: 6,
-                                fontSize: '0.72rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 3,
-                                transition: 'all 0.2s',
-                              }}>
-                              <HiOutlineClipboard aria-hidden="true" /> {copied ? 'Đã chép' : 'Sao chép'}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '0 20px 14px' }}>
-                      Chuyển đúng số tiền và giữ nguyên nội dung để hệ thống tự động xác nhận.
+                    <div className="student-transfer-layout">
+                      <ManualTransferDetails key={`${activePayment.code}:${activePayment.amount}`} config={paymentConfig} payment={activePayment} />
+                      <figure className="student-transfer-qr">
+                        <img src={qrUrl} width="160" height="160" alt="Mã QR thanh toán" />
+                        <figcaption>Quét bằng app ngân hàng</figcaption>
+                      </figure>
                     </div>
                   </div>
                 );
