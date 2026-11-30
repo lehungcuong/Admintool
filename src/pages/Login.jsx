@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { HiOutlineExclamation } from 'react-icons/hi';
 import './Login.css';
@@ -64,6 +65,8 @@ export default function Login() {
             Đăng nhập
           </button>
         </form>
+
+        <Link className="login-home-link" to="/">← Về trang chủ</Link>
 
       </div>
     </div>

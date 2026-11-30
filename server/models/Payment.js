@@ -15,6 +15,7 @@ const paymentSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 paymentSchema.index({ studentId: 1, month: 1, year: 1 }, { unique: true });
+paymentSchema.index({ year: 1, month: 1 });
 
 export function expectedTuition(student, month, year) {
   const defaultAmount = Number(process.env.TUITION_AMOUNT ?? 500000);

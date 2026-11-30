@@ -55,28 +55,25 @@ router.post('/extra-fees/:feeId/charge-all', requireFinance, async (req, res) =>
   try {
     const fee = await ExtraFee.findById(req.params.feeId);
     if (!fee) return res.status(404).json({ error: 'Fee not found' });
-    let students = await Student.find({ status: 'active' });
-
-    // Filter by level
+    const target = { status: 'active' };
     if (fee.appliesTo === 'level') {
-      students = students.filter(s => s.level === fee.targetLevel);
+      target.level = fee.targetLevel;
     }
-
-    // Filter by class (via enrollments)
     if (fee.appliesTo === 'class') {
-      const enrollments = await Enrollment.find({ classId: fee.targetClassId });
-      const enrolledIds = new Set(enrollments.map(e => e.studentId));
-      students = students.filter(s => enrolledIds.has(s._id.toString()));
+      const enrolledIds = await Enrollment.distinct('studentId', { classId: fee.targetClassId });
+      target._id = { $in: enrolledIds };
     }
+    const students = await Student.find(target).select('_id').lean();
 
+    const now = new Date();
     const ops = students.map(s => ({
       updateOne: {
         filter: { feeId: fee._id.toString(), studentId: s._id.toString() },
-        update: { $setOnInsert: { feeId: fee._id.toString(), studentId: s._id.toString(), amount: fee.amount, paid: false } },
+        update: { $setOnInsert: { amount: fee.amount, paid: false, createdAt: now, updatedAt: now } },
         upsert: true,
       }
     }));
-    if (ops.length) await ExtraFeePayment.bulkWrite(ops);
+    if (ops.length) await ExtraFeePayment.bulkWrite(ops, { ordered: false, timestamps: false });
     res.json({ success: true, count: students.length });
   } catch (e) {
     res.status(500).json({ error: e.message });

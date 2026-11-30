@@ -6,9 +6,6 @@ import {
   HiOutlineViewGrid, 
   HiOutlineUserGroup, 
   HiOutlineAcademicCap, 
-  HiOutlineBriefcase,
-  HiOutlineCalendar,
-  HiOutlineClipboardList,
   HiOutlineCash,
   HiOutlineLogout,
   HiOutlineMenu,
@@ -20,9 +17,6 @@ const allNavItems = [
   { path: '/', icon: HiOutlineViewGrid, label: 'Dashboard' },
   { path: '/students', icon: HiOutlineUserGroup, label: 'Học sinh' },
   { path: '/classes', icon: HiOutlineAcademicCap, label: 'Lớp học' },
-  { path: '/teachers', icon: HiOutlineBriefcase, label: 'Giáo viên' },
-  { path: '/schedule', icon: HiOutlineCalendar, label: 'Lịch học' },
-  { path: '/enrollment', icon: HiOutlineClipboardList, label: 'Ghi danh' },
   { path: '/tuition', icon: HiOutlineCash, label: 'Học phí' },
 ];
 

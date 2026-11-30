@@ -6,16 +6,7 @@ import { CLASS_LEVELS } from '../utils/data';
 import { ROLES } from '../utils/roles';
 import { tuitionForMonth, tuitionStatus } from '../utils/tuition';
 import { getDebtTotals, indexDebts } from '../utils/debts';
-import { HiOutlineUserGroup, HiOutlineAcademicCap, HiOutlineBriefcase, HiOutlineChartBar, HiOutlineArrowRight } from 'react-icons/hi';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-
-const tooltipStyle = {
-  background: 'var(--bg-card)',
-  border: '1px solid var(--border-color)',
-  borderRadius: 'var(--radius-sm)',
-  color: 'var(--text-primary)',
-  boxShadow: 'var(--shadow-md)',
-};
+import { HiOutlineUserGroup, HiOutlineAcademicCap, HiOutlineChartBar, HiOutlineArrowRight } from 'react-icons/hi';
 
 const activityDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 const money = new Intl.NumberFormat('vi-VN');
@@ -26,19 +17,17 @@ export default function Dashboard() {
   const showTuition = [ROLES.ADMIN, ROLES.ACCOUNTANT, ROLES.RECEPTIONIST].includes(user?.role);
   const [students, , studentsRequest] = useApi('/students');
   const [classes, , classesRequest] = useApi('/classes');
-  const [teachers, , teachersRequest] = useApi('/teachers');
-  const [enrollments, , enrollmentsRequest] = useApi('/enrollments');
+  const [enrollments, , enrollmentsRequest] = useApi(showTuition ? '/enrollments' : null);
   const [payments, , paymentsRequest] = useApi(showTuition ? '/payments' : null);
   const [extraFees, , extraFeesRequest] = useApi(showTuition ? '/extra-fees' : null);
   const [extraFeePayments, , feePaymentsRequest] = useApi(showTuition ? '/extra-fee-payments' : null);
   const [paymentConfig, , configRequest] = useApi(showTuition ? '/payment-config' : null);
-  const requests = [studentsRequest, classesRequest, teachersRequest, enrollmentsRequest, paymentsRequest, extraFeesRequest, feePaymentsRequest, configRequest];
+  const requests = [studentsRequest, classesRequest, enrollmentsRequest, paymentsRequest, extraFeesRequest, feePaymentsRequest, configRequest];
   const debtRequests = [studentsRequest, enrollmentsRequest, paymentsRequest, extraFeesRequest, feePaymentsRequest, configRequest];
   const debtLoading = debtRequests.some(request => request.loading);
   const debtError = debtRequests.some(request => request.error);
 
   const activeStudents = students.filter(s => s.status === 'active').length;
-  const activeTeachers = teachers.filter(t => t.status === 'active').length;
   const now = new Date();
   const currentMonth = now.getMonth() + 1;
   const currentYear = now.getFullYear();
@@ -59,30 +48,16 @@ export default function Dashboard() {
     color: level.color,
   }));
 
-  // Enrollment by class
-  const enrollmentByClass = classes.slice(0, 6).map(cls => ({
-    name: cls.name,
-    enrolled: enrollments.filter(e => e.classId === cls.id).length,
-    capacity: cls.capacity,
-  }));
-
   const stats = [
     { icon: HiOutlineUserGroup, label: 'Học sinh', value: students.length, sub: `${activeStudents} đang học` },
     { icon: HiOutlineAcademicCap, label: 'Lớp học', value: classes.length, sub: `${CLASS_LEVELS.length} cấp độ` },
-    { icon: HiOutlineBriefcase, label: 'Giáo viên', value: teachers.length, sub: `${activeTeachers} đang dạy` },
     ...(showTuition ? [{ icon: HiOutlineChartBar, label: 'Học phí', value: `${paidStudents}/${students.length}`, sub: `${unpaidStudents} chưa đóng đủ` }] : []),
   ];
 
   const studentNames = new Map(students.map(student => [student.id, student.name]));
-  const classNames = new Map(classes.map(cls => [cls.id, cls.name]));
   const recentActivities = [
     ...students.map(student => ({ id: student.id, text: `Thêm học sinh ${student.name}`, date: student.createdAt })),
     ...classes.map(cls => ({ id: cls.id, text: `Thêm lớp ${cls.name}`, date: cls.createdAt })),
-    ...enrollments.filter(record => studentNames.has(record.studentId) && classNames.has(record.classId)).map(record => ({
-      id: record.id,
-      text: `Ghi danh ${studentNames.get(record.studentId)} vào lớp ${classNames.get(record.classId)}`,
-      date: record.createdAt || record.enrolledAt,
-    })),
     ...payments.filter(payment => studentNames.has(payment.studentId)).map(payment => ({
       id: payment.id,
       text: `Ghi nhận học phí T${payment.month}/${payment.year} của ${studentNames.get(payment.studentId)}`,
@@ -152,44 +127,20 @@ export default function Dashboard() {
         </section>
       )}
 
-      <div className="charts-row">
-        <div className="chart-container">
-          <h3>📊 Phân bố học sinh theo cấp độ</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie
-                data={studentsByLevel}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={100}
-                paddingAngle={4}
-                dataKey="value"
-                label={({ name, value }) => `${name}: ${value}`}
-              >
-                {studentsByLevel.map((entry, index) => (
-                  <Cell key={index} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip contentStyle={tooltipStyle} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="chart-container">
-          <h3>📈 Sĩ số theo lớp</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={enrollmentByClass}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
-              <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
-              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
-              <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--bg-glass)' }} />
-              <Bar dataKey="enrolled" fill="var(--brand)" radius={[4, 4, 0, 0]} name="Đã ghi danh" />
-              <Bar dataKey="capacity" fill="var(--text-muted)" radius={[4, 4, 0, 0]} name="Sức chứa" />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+      <section className="chart-container" aria-labelledby="levels-title">
+        <h3 id="levels-title">Phân bố học sinh theo cấp độ</h3>
+        <dl className="dashboard-levels">
+          {studentsByLevel.map(({ name, value, color }) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd className="dashboard-level-bar" aria-hidden="true">
+                <span style={{ width: `${students.length ? value / students.length * 100 : 0}%`, background: color }} />
+              </dd>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       <div className="chart-container" style={{ marginTop: 16 }}>
         <h3>🕐 Hoạt động gần đây</h3>

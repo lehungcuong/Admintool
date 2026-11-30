@@ -1,16 +1,15 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './components/Toast';
 import Sidebar from './components/Sidebar';
-import Login from './pages/Login';
-import StudentTuition from './pages/StudentTuition';
-import Dashboard from './pages/Dashboard';
-import Students from './pages/Students';
-import Classes from './pages/Classes';
-import Teachers from './pages/Teachers';
-import Schedule from './pages/Schedule';
-import Enrollment from './pages/Enrollment';
-import Tuition from './pages/Tuition';
+const Home = lazy(() => import('./pages/Home'));
+const Login = lazy(() => import('./pages/Login'));
+const StudentTuition = lazy(() => import('./pages/StudentTuition'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Students = lazy(() => import('./pages/Students'));
+const Classes = lazy(() => import('./pages/Classes'));
+const Tuition = lazy(() => import('./pages/Tuition'));
 
 function ProtectedRoute({ path, children }) {
   const { hasAccess } = useAuth();
@@ -22,11 +21,19 @@ function ProtectedRoute({ path, children }) {
 
 function AppContent() {
   const { user, isStudent } = useAuth();
+  const location = useLocation();
 
   // Chưa đăng nhập
   if (!user) {
-    return <Login />;
+    return (
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Login />} />
+      </Routes>
+    );
   }
+  if (location.pathname === '/login') return <Navigate to="/" replace />;
 
   // Học sinh → layout riêng
   if (isStudent) {
@@ -46,15 +53,6 @@ function AppContent() {
           <Route path="/classes" element={
             <ProtectedRoute path="/classes"><Classes /></ProtectedRoute>
           } />
-          <Route path="/teachers" element={
-            <ProtectedRoute path="/teachers"><Teachers /></ProtectedRoute>
-          } />
-          <Route path="/schedule" element={
-            <ProtectedRoute path="/schedule"><Schedule /></ProtectedRoute>
-          } />
-          <Route path="/enrollment" element={
-            <ProtectedRoute path="/enrollment"><Enrollment /></ProtectedRoute>
-          } />
           <Route path="/tuition" element={
             <ProtectedRoute path="/tuition"><Tuition /></ProtectedRoute>
           } />
@@ -71,7 +69,9 @@ function App() {
     <BrowserRouter basename={basename}>
       <AuthProvider>
         <ToastProvider>
-          <AppContent />
+          <Suspense fallback={<p className="app-loading" role="status">Đang tải…</p>}>
+            <AppContent />
+          </Suspense>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

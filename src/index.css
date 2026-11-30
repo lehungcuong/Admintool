@@ -74,6 +74,36 @@ body {
   overflow: hidden;
 }
 
+.app-loading {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+}
+
+.dashboard-levels {
+  display: grid;
+  gap: 10px;
+}
+
+.dashboard-levels > div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr 3ch;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.dashboard-levels dd { text-align: right; }
+
+.dashboard-level-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-glass);
+}
+
+.dashboard-level-bar span { display: block; height: 100%; }
+
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 3px;

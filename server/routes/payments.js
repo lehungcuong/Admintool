@@ -12,12 +12,39 @@ function toPayment(item) {
   return { ...payment, id: _id.toString() };
 }
 
-// GET all payments
+function validPeriod(year, month) {
+  return Number.isInteger(month) && month >= 1 && month <= 12
+    && Number.isInteger(year) && year >= 1 && year <= 9999;
+}
+
+function confirmationUpdate(student, month, year, paidAt) {
+  const expectedAmount = { $ifNull: ['$expectedAmount', expectedTuition(student, month, year)] };
+  return [{ $set: {
+    expectedAmount,
+    amount: { $max: [{ $ifNull: ['$amount', 0] }, expectedAmount] },
+    paidAt: { $ifNull: ['$paidAt', paidAt] },
+    paymentMethod: { $ifNull: ['$paymentMethod', 'manual'] },
+    createdAt: { $ifNull: ['$createdAt', '$$NOW'] },
+  } }];
+}
+
 router.get('/', requireRole('admin', 'accountant', 'receptionist', 'student'), async (req, res) => {
   res.set('Cache-Control', 'no-store');
   try {
     if (req.user.role === 'student' && !req.user.studentId) return res.json([]);
-    const items = await Payment.find(req.user.role === 'student' ? { studentId: req.user.studentId } : {});
+    const filter = req.user.role === 'student' ? { studentId: req.user.studentId } : {};
+    const { year, month, sinceYear, sinceMonth } = req.query;
+    if (year !== undefined || month !== undefined || sinceYear !== undefined || sinceMonth !== undefined) {
+      if (!validPeriod(Number(year), Number(month)) || !validPeriod(Number(sinceYear), Number(sinceMonth))) {
+        return res.status(400).json({ error: 'Khoảng thời gian học phí không hợp lệ' });
+      }
+      filter.$or = [
+        { year: Number(year), month: Number(month) },
+        { year: Number(sinceYear), month: { $gte: Number(sinceMonth) } },
+        { year: { $gt: Number(sinceYear) } },
+      ];
+    }
+    const items = await Payment.find(filter).select('-bankReceipts -__v');
     res.json(items.map(toPayment));
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -29,7 +56,7 @@ router.put('/confirm/:studentId/:year/:month', requireFinance, async (req, res) 
   const { studentId } = req.params;
   const year = Number(req.params.year);
   const month = Number(req.params.month);
-  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1 || year > 9999) {
+  if (!validPeriod(year, month)) {
     return res.status(400).json({ error: 'Tháng hoặc năm không hợp lệ' });
   }
 
@@ -37,18 +64,8 @@ router.put('/confirm/:studentId/:year/:month', requireFinance, async (req, res) 
     const student = await Student.findById(studentId).select('tuitionAmount tuitionOverrides');
     if (!student) return res.status(404).json({ error: 'Không tìm thấy học sinh' });
 
-    const tuition = expectedTuition(student, month, year);
-    const expectedAmount = { $ifNull: ['$expectedAmount', tuition] };
     const filter = { studentId, month, year };
-    const update = [{
-      $set: {
-        expectedAmount,
-        amount: { $max: [{ $ifNull: ['$amount', 0] }, expectedAmount] },
-        paidAt: { $ifNull: ['$paidAt', new Date().toISOString().slice(0, 10)] },
-        paymentMethod: { $ifNull: ['$paymentMethod', 'manual'] },
-        createdAt: { $ifNull: ['$createdAt', '$$NOW'] },
-      },
-    }];
+    const update = confirmationUpdate(student, month, year, new Date().toISOString().slice(0, 10));
     const options = { upsert: true, new: true, updatePipeline: true };
     const payment = await Payment.findOneAndUpdate(filter, update, options).catch(error => {
       if (error.code !== 11000) throw error;
@@ -57,6 +74,40 @@ router.put('/confirm/:studentId/:year/:month', requireFinance, async (req, res) 
     res.json(toPayment(payment));
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/confirm-bulk', requireFinance, async (req, res) => {
+  const { studentIds, month, year } = req.body ?? {};
+  if (!validPeriod(year, month) || !Array.isArray(studentIds) || !studentIds.length
+    || !studentIds.every(id => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id))) {
+    return res.status(400).json({ error: 'Thông tin học phí không hợp lệ' });
+  }
+
+  try {
+    const ids = [...new Set(studentIds.map(id => id.toLowerCase()))];
+    const students = await Student.find({ _id: { $in: ids } }).select('tuitionAmount tuitionOverrides');
+    if (students.length !== ids.length) {
+      return res.status(409).json({ error: 'Danh sách học sinh đã thay đổi. Vui lòng tải lại và thử lại.' });
+    }
+    const paidAt = new Date().toISOString().slice(0, 10);
+    const operations = students.map(student => ({ updateOne: {
+      filter: { studentId: student.id, month, year },
+      update: confirmationUpdate(student, month, year, paidAt),
+      upsert: true,
+    } }));
+    const options = { ordered: false, throwOnValidationError: true };
+    try {
+      await Payment.bulkWrite(operations, options);
+    } catch (err) {
+      // A transfer or manual confirmation may create the same record during the bulk upsert.
+      if (!err.writeErrors?.length || !err.writeErrors.every(error => error.code === 11000)) throw err;
+      await Payment.bulkWrite(err.writeErrors.map(error => operations[error.index]), options);
+    }
+    res.json({ count: ids.length });
+  } catch (err) {
+    console.error('Confirm tuition in bulk:', err.message);
+    res.status(500).json({ error: 'Có thể một số khoản đã được cập nhật. Vui lòng kiểm tra lại và xác nhận các khoản còn lại.' });
   }
 });
 

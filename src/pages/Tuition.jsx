@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApi } from '../hooks/useApi';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
@@ -19,14 +19,10 @@ const MONTH_NAMES = [
 ];
 
 const formatMoney = (v) => new Intl.NumberFormat('vi-VN').format(v) + 'đ';
+const paymentKey = (studentId, month, year) => `${studentId}-${year}-${month}`;
 
 export default function Tuition() {
   const [students, , { refetch: refetchStudents }] = useApi('/students');
-  const [payments, , { loading: loadingPayments, error: paymentError, refetch }] = useApi('/payments');
-  const [extraFees, , { refetch: refetchFees }] = useApi('/extra-fees');
-  const [extraFeePayments, , { refetch: refetchEfp }] = useApi('/extra-fee-payments');
-  const [classes] = useApi('/classes');
-  const [enrollments] = useApi('/enrollments');
   const [filterLevel, setFilterLevel] = useState('all');
   const [search, setSearch] = useState('');
   const addToast = useToast();
@@ -40,6 +36,22 @@ export default function Tuition() {
   const currentMonth = now.getMonth() + 1;
   const currentYear = now.getFullYear();
   const isFuture = selectedYear > currentYear || (selectedYear === currentYear && selectedMonth > currentMonth);
+  const since = new Date(currentYear, currentMonth - 12, 1);
+  const sinceYear = since.getFullYear();
+  const sinceMonth = since.getMonth() + 1;
+  const needsOlderMonth = selectedYear < sinceYear || (selectedYear === sinceYear && selectedMonth < sinceMonth);
+  const paymentQuery = `year=${needsOlderMonth ? selectedYear : currentYear}&month=${needsOlderMonth ? selectedMonth : currentMonth}&sinceYear=${sinceYear}&sinceMonth=${sinceMonth}`;
+  const [payments, , { loading: loadingPayments, error: paymentError, refetch }] = useApi(activeTab === 'tuition' ? `/payments?${paymentQuery}` : null);
+  const [extraFees, , { refetch: refetchFees }] = useApi(activeTab === 'extra' ? '/extra-fees' : null);
+  const [extraFeePayments, setExtraFeePayments, { refetch: refetchEfp }] = useApi(activeTab === 'extra' ? '/extra-fee-payments' : null);
+  const [classes] = useApi(activeTab === 'extra' ? '/classes' : null);
+  const [enrollments] = useApi(activeTab === 'extra' ? '/enrollments' : null);
+  const paymentIndex = useMemo(() => new Map(payments.map(payment => [
+    paymentKey(payment.studentId, payment.month, payment.year), payment,
+  ])), [payments]);
+  const extraFeePaymentIndex = useMemo(() => new Map(extraFeePayments.map(payment => [
+    `${payment.feeId}-${payment.studentId}`, payment,
+  ])), [extraFeePayments]);
 
   // Partial payment modal
   const [payModal, setPayModal] = useState(null); // { student, payment? }
@@ -66,18 +78,18 @@ export default function Tuition() {
 
   // === TUITION HELPERS ===
   const getPayment = (studentId) => {
-    return payments.find(p => p.studentId === studentId && p.month === selectedMonth && p.year === selectedYear);
+    return paymentIndex.get(paymentKey(studentId, selectedMonth, selectedYear));
   };
 
-  const getPaymentStatus = (studentId) => tuitionStatus(
-    getPayment(studentId),
-    tuitionForMonth(students.find(student => student.id === studentId), selectedMonth, selectedYear),
+  const getPaymentStatus = (student) => tuitionStatus(
+    getPayment(student.id),
+    tuitionForMonth(student, selectedMonth, selectedYear),
   );
 
   const openPaymentAction = (student) => {
     if (isFuture) return;
     const existing = getPayment(student.id);
-    if (existing && getPaymentStatus(student.id) === 'paid') {
+    if (existing && getPaymentStatus(student) === 'paid') {
       setActionError('');
       setPaymentAction({ payment: existing, name: student.name, month: selectedMonth, year: selectedYear });
     } else {
@@ -107,7 +119,7 @@ export default function Tuition() {
   };
 
   function reviewBatch() {
-    const studentIds = filtered.filter(s => getPaymentStatus(s.id) !== 'paid').map(s => s.id);
+    const studentIds = filtered.filter(s => getPaymentStatus(s) !== 'paid').map(s => s.id);
     if (!studentIds.length) return;
     setActionError('');
     setPaymentAction({ studentIds, month: selectedMonth, year: selectedYear });
@@ -123,10 +135,8 @@ export default function Tuition() {
         await api.delete(`/payments/${payment.id}`);
         addToast('Đã hủy ghi nhận học phí');
       } else {
-        for (const studentId of studentIds) {
-          await api.put(`/payments/confirm/${studentId}/${year}/${month}`, {});
-        }
-        addToast(`Đã xác nhận học phí cho ${studentIds.length} học sinh`);
+        const { count } = await api.post('/payments/confirm-bulk', { studentIds, month, year });
+        addToast(`Đã xác nhận học phí cho ${count} học sinh`);
       }
       setPaymentAction(null);
     } catch (err) {
@@ -137,9 +147,8 @@ export default function Tuition() {
     }
   }
 
-  const getOverdueMonths = (studentId) => {
+  const getOverdueMonths = (student) => {
     // Use student's enrolledAt (or createdAt) as the start date for tuition
-    const student = students.find(s => s.id === studentId);
     let startMonth = currentMonth, startYear = currentYear;
     if (student) {
       const d = new Date(student.enrolledAt || student.createdAt);
@@ -155,7 +164,7 @@ export default function Tuition() {
     for (let i = 0; i < 12; i++) {
       // Don't count months before student was created
       if (y < startYear || (y === startYear && m < startMonth)) break;
-      const payment = payments.find(p => p.studentId === studentId && p.month === m && p.year === y);
+      const payment = paymentIndex.get(paymentKey(student.id, m, y));
       const paid = tuitionStatus(payment, tuitionForMonth(student, m, y)) === 'paid';
       if (paid) break;
       count++;
@@ -165,8 +174,8 @@ export default function Tuition() {
     return count;
   };
 
-  const paidCount = filtered.filter(s => getPaymentStatus(s.id) === 'paid').length;
-  const partialCount = filtered.filter(s => getPaymentStatus(s.id) === 'partial').length;
+  const paidCount = filtered.filter(s => getPaymentStatus(s) === 'paid').length;
+  const partialCount = filtered.filter(s => getPaymentStatus(s) === 'partial').length;
   const unpaidCount = filtered.length - paidCount - partialCount;
   const outstandingCount = unpaidCount + partialCount;
 
@@ -214,13 +223,15 @@ export default function Tuition() {
 
   const toggleExtraFeePayment = async (feeId, studentId) => {
     try {
-      await api.post('/extra-fee-payments/toggle', { feeId, studentId });
-      refetchEfp();
+      const { item } = await api.post('/extra-fee-payments/toggle', { feeId, studentId });
+      setExtraFeePayments(current => [...current.filter(payment => !(payment.feeId === feeId && payment.studentId === studentId)), {
+        ...item, id: item.id ?? item._id,
+      }]);
     } catch (err) { addToast('Lỗi: ' + err.message, 'error'); }
   };
 
   const getEfpStatus = (feeId, studentId) => {
-    const rec = extraFeePayments.find(p => p.feeId === feeId && p.studentId === studentId);
+    const rec = extraFeePaymentIndex.get(`${feeId}-${studentId}`);
     return rec?.paid || false;
   };
 
@@ -370,10 +381,10 @@ export default function Tuition() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {filtered.map(student => {
               const level = getLevelInfo(student.level);
-              const status = getPaymentStatus(student.id);
+              const status = getPaymentStatus(student);
               const payment = getPayment(student.id);
               const paymentReadOnly = isFuture || loadingPayments || paymentError || (status === 'paid' && !payment);
-              const overdue = getOverdueMonths(student.id);
+              const overdue = getOverdueMonths(student);
               const overrides = student.tuitionOverrides || {};
               const expected = overrides[`${selectedMonth}-${selectedYear}`] ?? student.tuitionAmount ?? 500000;
 

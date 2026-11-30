@@ -1,10 +1,12 @@
 import { createContext, useContext, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { ROLE_PERMISSIONS, ROLE_LABELS, ROLES } from '../utils/roles';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const navigate = useNavigate();
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('user');
@@ -31,6 +33,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);
+    navigate('/', { replace: true });
   };
 
   const hasAccess = (path) => {
