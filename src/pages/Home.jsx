@@ -10,6 +10,7 @@ const programs = [
   { name: 'Pre-starter', icon: HiOutlineSparkles, summary: 'Làm quen với tiếng Anh qua từ vựng, âm thanh và những tình huống gần gũi.' },
   { name: 'Starters · Movers · Flyers', icon: HiOutlineBookOpen, summary: 'Phát triển kỹ năng nghe, nói, đọc và viết theo từng cấp độ.' },
   { name: 'KET', icon: HiOutlineAcademicCap, summary: 'Củng cố nền tảng và làm quen với các dạng bài Cambridge A2 Key.' },
+  { name: 'PET', icon: HiOutlineAcademicCap, summary: 'Phát triển kỹ năng tiếng Anh ở trình độ B1 và làm quen với bài thi Cambridge B1 Preliminary.' },
 ];
 
 export default function Home() {
@@ -32,7 +33,7 @@ export default function Home() {
           <div>
             <p className="public-kicker">Trung tâm Anh Ngữ Phúc Ngôn</p>
             <h1 id="public-title">Học tiếng Anh <em>từ bước đầu tiên</em></h1>
-            <p className="public-hero-copy">Khám phá lộ trình từ Pre-starter đến KET và tìm lớp phù hợp với trình độ của con.</p>
+            <p className="public-hero-copy">Khám phá lộ trình từ Pre-starter đến PET và tìm lớp phù hợp với trình độ của con.</p>
             <div className="public-actions">
               <a className="public-btn public-btn-primary" href={zalo} target="_blank" rel="noreferrer">Tư vấn chọn lớp <HiArrowRight aria-hidden="true" /></a>
               <a className="public-btn public-btn-outline" href="#khai-giang">Lịch khai giảng</a>
