@@ -9,6 +9,7 @@ import ConfirmationDialog from '../components/ConfirmationDialog';
 import PaymentStatus from '../components/PaymentStatus';
 import { CLASS_LEVELS, getLevelInfo } from '../utils/data';
 import { normalizeSearchText } from '../utils/text';
+import { normalizeStudentPhone } from '../../shared/studentPhone.js';
 import { tuitionForMonth, tuitionStatus } from '../utils/tuition';
 import { getUnpaidItems, indexDebts } from '../utils/debts';
 import { ROLES } from '../utils/roles';
@@ -219,7 +220,7 @@ export default function Students() {
 
   const openEdit = (student) => {
     setEditingStudent(student);
-    setForm({ ...student });
+    setForm({ ...student, phone: normalizeStudentPhone(student.phone) });
     setFormErrors({});
     setModal('edit');
   };
@@ -287,6 +288,8 @@ export default function Students() {
               student.level = LEVEL_MAP[v.toLowerCase()] || 'prestarter';
             } else if (key === 'status') {
               student.status = STATUS_MAP[v.toLowerCase()] || 'active';
+            } else if (key === 'phone') {
+              student.phone = normalizeStudentPhone(v);
             } else if (key === 'dob') {
               if (typeof val === 'number') {
                 const d = XLSX.SSF.parse_date_code(val);
@@ -487,7 +490,7 @@ export default function Students() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div className="form-group">
                 <label>Điện thoại</label>
-                <input className={`form-input${formErrors.phone ? ' input-error' : ''}`} placeholder="0912345678" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value.replace(/[^0-9]/g, '').slice(0, 10) })} />
+                <input type="tel" className={`form-input${formErrors.phone ? ' input-error' : ''}`} placeholder="0912345678 (có thể để trống)" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value.replace(/[^0-9]/g, '').slice(0, 10) })} />
                 {formErrors.phone && <span className="error-text">{formErrors.phone}</span>}
               </div>
               <div className="form-group">

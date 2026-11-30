@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import Student from '../models/Student.js';
 import User from '../models/User.js';
 import { requireStudentManagers } from '../middleware/auth.js';
+import { normalizeStudentPhone } from '../../shared/studentPhone.js';
 
 const router = Router();
 
@@ -37,6 +38,7 @@ function generateUsername(name, existingUsernames) {
 function toObj(item) {
   const obj = item.toObject({ flattenMaps: true });
   obj.id = obj._id.toString();
+  obj.phone = normalizeStudentPhone(obj.phone);
   delete obj._id;
   delete obj.__v;
   return obj;
@@ -129,7 +131,7 @@ router.put('/:id', (req, res, next) => {
     if (typeof update.phone !== 'string') {
       return res.status(400).json({ error: 'Vui lòng nhập số điện thoại hợp lệ' });
     }
-    const phone = update.phone.trim();
+    const phone = normalizeStudentPhone(update.phone);
     if (phone && !/^0\d{9}$/.test(phone)) {
       return res.status(400).json({ error: 'Số điện thoại phải có 10 chữ số và bắt đầu bằng 0' });
     }
