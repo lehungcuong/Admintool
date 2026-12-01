@@ -4,6 +4,7 @@ import { useApi } from '../hooks/useApi';
 import { getLevelInfo } from '../utils/data';
 import api from '../utils/api';
 import { useToast } from '../components/Toast';
+import CenterChat from '../components/CenterChat';
 import { remainingTuition, tuitionForMonth, tuitionStatus } from '../utils/tuition';
 import { feeAppliesToStudent } from '../utils/fees';
 import { scheduleClass, scheduleDay, scheduleDayIndex } from '../utils/schedule';
@@ -24,6 +25,7 @@ const MONTH_NAMES = [
 
 const moneyFormatter = new Intl.NumberFormat('vi-VN');
 const formatMoney = amount => `${moneyFormatter.format(amount)}đ`;
+const zalo = 'https://zalo.me/0964848934';
 
 function ManualTransferDetails({ config, payment }) {
   const [feedback, setFeedback] = useState(null);
@@ -124,6 +126,7 @@ export default function StudentTuition() {
   const [phoneError, setPhoneError] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
   const editPhoneButton = useRef(null);
+  const tuitionTab = useRef(null);
   const tuitionRequests = [paymentRequest, feesRequest, feePaymentsRequest, enrollmentsRequest];
   const scheduleRequests = [classesRequest, enrollmentsRequest, schedulesRequest, teachersRequest];
   const tuitionReady = !tuitionRequests.some(request => request.loading || request.error);
@@ -189,6 +192,32 @@ export default function StudentTuition() {
   const dueCount = dueMonths.length + dueFees.length;
   const totalDue = dueMonths.reduce((total, period) => total + period.remaining, 0)
     + dueFees.reduce((total, fee) => total + fee.amount, 0);
+
+  function getStudentPaymentAnswer(intent) {
+    let text;
+    if (intent === 'details') {
+      text = 'Bạn có thể xem lịch sử thanh toán và mã QR trong mục Học phí.';
+    } else if (tuitionRequests.some(request => request.loading) || configRequest.loading) {
+      text = 'Thông tin học phí đang tải. Bạn có thể hỏi lại sau khi mục Học phí tải xong.';
+    } else if (!tuitionReady || configRequest.error) {
+      text = 'Chưa thể xác nhận số tiền còn phải đóng. Bạn có thể mở mục Học phí để thử tải lại.';
+    } else if (!dueCount) {
+      text = 'Tài khoản này hiện đã đóng đủ học phí và phí phát sinh.';
+    } else {
+      text = [
+        `Tài khoản này còn phải đóng tổng cộng ${formatMoney(totalDue)}.`,
+        ...dueMonths.map(period => `• Học phí tháng ${period.month}/${period.year}: ${formatMoney(period.remaining)}`),
+        ...dueFees.map(fee => `• ${fee.name}: ${formatMoney(fee.amount)}`),
+      ].join('\n');
+    }
+    return { text, action: 'tuition' };
+  }
+
+  function viewTuition() {
+    setActiveTab('tuition');
+    tuitionTab.current?.scrollIntoView({ block: 'center' });
+    tuitionTab.current?.focus({ preventScroll: true });
+  }
 
   const level = student ? getLevelInfo(student.level) : { name: '—', color: '#888' };
 
@@ -445,6 +474,7 @@ export default function StudentTuition() {
         {/* Tab Navigation */}
         <div className="student-tabs">
           <button
+            ref={tuitionTab}
             className={`tab-btn ${activeTab === 'tuition' ? 'active' : ''}`}
             onClick={() => setActiveTab('tuition')}
           >
@@ -730,7 +760,7 @@ export default function StudentTuition() {
 
       {/* Contact footer */}
       <div style={{
-        textAlign: 'center', padding: '20px 24px', marginTop: 32,
+        textAlign: 'center', padding: '20px 24px 76px', marginTop: 32,
         borderTop: '1px solid var(--border-color)',
       }}>
         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 8 }}>
@@ -749,7 +779,7 @@ export default function StudentTuition() {
           }}>
             📞 0964 848 934
           </a>
-          <a href="https://zalo.me/0964848934" target="_blank" rel="noopener noreferrer" style={{
+          <a href={zalo} target="_blank" rel="noopener noreferrer" style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '8px 16px', borderRadius: 20,
             background: 'rgb(var(--brand-rgb) / 0.1)', border: '1px solid rgb(var(--brand-rgb) / 0.2)',
@@ -760,6 +790,8 @@ export default function StudentTuition() {
           </a>
         </div>
       </div>
+
+      <CenterChat key={student.id} zalo={zalo} getStudentPaymentAnswer={getStudentPaymentAnswer} onViewTuition={viewTuition} />
 
       {/* Bank Picker Modal */}
       {bankPicker && (!bankPicker.tuition || (showTuitionPayment && activePayment.code === bankPicker.tn)) && (

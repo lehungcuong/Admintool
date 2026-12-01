@@ -1,4 +1,5 @@
 import { normalizeSearchText } from '../../src/utils/text.js';
+import { studentPaymentIntent } from '../../src/utils/paymentQuestions.js';
 import { selectFaqWithModel } from './faqModel.js';
 
 const fallback = { text: 'Mình chưa tìm thấy thông tin phù hợp. Phụ huynh có thể nhắn Zalo cho cô My để được giải đáp.', action: 'contact' };
@@ -69,11 +70,7 @@ function score(question, sample) {
 }
 
 export function isPersonalPaymentQuestion(question) {
-  const text = normalize(question);
-  const hasPersonalPaymentPhrase = /\b(?:con no|tien no|con phai dong|da dong (?:chua|bao nhieu)|dong du (?:chua|tien chua)|chua dong|lich su thanh toan|hoc phi cua (?:con|be|chau|toi|minh|em)|ma qr)\b/.test(text);
-  const asksAboutFees = /\b(?:hoc phi|tien hoc|phi phat sinh|khoan phi|thanh toan)\b/.test(text);
-  const asksAboutBalance = /\b(?:con thieu|thieu bao nhieu|con bao nhieu|con lai bao nhieu|bao nhieu tien nua)\b/.test(text);
-  return hasPersonalPaymentPhrase || (asksAboutFees && asksAboutBalance);
+  return Boolean(studentPaymentIntent(question));
 }
 
 function semanticRelevance(query, sample) {
