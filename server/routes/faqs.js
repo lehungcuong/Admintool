@@ -30,7 +30,7 @@ askFaq.post('/', async (req, res) => {
   try {
     const published = isPersonalPaymentQuestion(question) ? [] : await Faq.find({ published: true })
       .select('question aliases answer').sort({ updatedAt: -1 }).lean();
-    res.json(answerFaq(question, published));
+    res.json(await answerFaq(question, published));
   } catch (err) {
     console.error('Read public FAQs:', err.message);
     res.status(503).json({ error: 'Chưa thể tra cứu câu hỏi.' });

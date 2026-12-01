@@ -1,4 +1,5 @@
 import { normalizeSearchText } from '../../src/utils/text.js';
+import { selectFaqWithModel } from './faqModel.js';
 
 const fallback = { text: 'Mình chưa tìm thấy thông tin phù hợp. Phụ huynh có thể nhắn Zalo cho cô My để được giải đáp.', action: 'contact' };
 const privatePayment = { text: 'Phụ huynh có thể xem số tiền còn phải đóng và lịch sử thanh toán trong mục Học phí sau khi đăng nhập tài khoản học sinh.', action: 'login' };
@@ -69,20 +70,38 @@ function score(question, sample) {
 
 export function isPersonalPaymentQuestion(question) {
   const text = normalize(question);
-  return /\b(?:con no|tien no|con phai dong|da dong (?:chua|bao nhieu)|chua dong|lich su thanh toan|hoc phi cua con|ma qr)\b/.test(text);
+  return /\b(?:con no|tien no|con phai dong|da dong (?:chua|bao nhieu)|dong du (?:chua|tien chua)|chua dong|lich su thanh toan|hoc phi cua (?:con|be|chau)|ma qr)\b/.test(text);
 }
 
-export function answerFaq(question, published = []) {
+function semanticRelevance(query, sample) {
+  if ((query.topic && query.topic !== sample.topic)
+    || (query.courses.size && query.courses.size !== sample.courses.size)
+    || [...query.courses].some(course => !sample.courses.has(course))
+    || query.numbers.some(number => !sample.numbers.includes(number))) return -1;
+
+  return [...query.words].filter(word => sample.words.has(word)).length;
+}
+
+export async function answerFaq(question, published = []) {
   if (isPersonalPaymentQuestion(question)) return privatePayment;
   const query = describe(question);
   let best;
   let bestScore = 0;
+  const candidates = [];
   for (const entry of [...published, ...defaults]) {
-    const match = Math.max(...[entry.question, ...entry.aliases].map(sample => score(query, describe(sample))));
+    const samples = [entry.question, ...entry.aliases].map(describe);
+    const match = Math.max(...samples.map(sample => score(query, sample)));
     if (match > bestScore) {
       best = entry;
       bestScore = match;
     }
+    const relevance = Math.max(...samples.map(sample => semanticRelevance(query, sample)));
+    if (relevance >= 0) candidates.push({ entry, relevance });
+  }
+
+  if (!best && query.text) {
+    const shortlist = candidates.sort((first, second) => second.relevance - first.relevance).slice(0, 8).map(({ entry }) => entry);
+    best = await selectFaqWithModel(question, shortlist);
   }
   return best ? { text: best.answer, action: best.action ?? null } : fallback;
 }
