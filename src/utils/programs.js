@@ -1,4 +1,6 @@
 const cambridge = 'https://www.cambridgeenglish.org/exams-and-tests/qualifications';
+const cambridgeFiles = 'https://www.cambridgeenglish.org/Images';
+const youngLearnerImage = `${cambridgeFiles}/young-learners-certificates.jpg`;
 
 export const programs = [
   {
@@ -10,7 +12,14 @@ export const programs = [
   },
   {
     slug: 'starters', name: 'Starters', color: '#215d9b',
-    exam: { name: 'Pre A1 Starters', level: 'Pre A1', url: `${cambridge}/young-learners/paper/starters/`, youngLearners: true },
+    exam: {
+      name: 'Pre A1 Starters', level: 'Pre A1', url: `${cambridge}/young-learners/paper/starters/`, youngLearners: true,
+      certificate: {
+        url: `${cambridgeFiles}/603463-cer_6668_v1_oct20_young_learners_sor_update_article_final.pdf#page=2`,
+        preview: 'young-learners',
+        caption: 'Mẫu Starters Digital ở bên trái. Liên kết bên dưới mở mẫu Starters tại Hình 1, trang 2 trong tài liệu Cambridge.',
+      },
+    },
     summary: 'Bắt đầu dùng tiếng Anh để nói về bản thân và thế giới xung quanh.',
     introduction: 'Starters hướng đến Cambridge English Pre A1 Starters, kỳ thi đầu tiên trong nhóm dành cho trẻ em. Bé làm quen với các nhiệm vụ nghe, nói, đọc và viết về những chủ đề gần gũi.',
     audience: 'Bé đã biết một số từ và cụm từ quen thuộc, sẵn sàng luyện nghe và trả lời những câu hỏi ngắn.',
@@ -18,7 +27,14 @@ export const programs = [
   },
   {
     slug: 'movers', name: 'Movers', color: '#20745b',
-    exam: { name: 'A1 Movers', level: 'A1', url: `${cambridge}/young-learners/paper/movers/`, youngLearners: true },
+    exam: {
+      name: 'A1 Movers', level: 'A1', url: `${cambridge}/young-learners/paper/movers/`, youngLearners: true,
+      certificate: {
+        url: `${cambridgeFiles}/181158-cambridge-english-placement-test-for-young-learners-teachers-guide.pdf#page=3`,
+        caption: 'Mẫu Movers nằm giữa ba chứng chỉ ở cuối trang 3, mục “The certificates”.',
+        preview: 'movers',
+      },
+    },
     summary: 'Giao tiếp về sinh hoạt hằng ngày và bắt đầu dùng tiếng Anh thành câu.',
     introduction: 'Movers hướng đến Cambridge English A1 Movers, cấp tiếp theo sau Starters. Bé mở rộng vốn từ và luyện dùng câu đơn giản để trao đổi về gia đình, trường học và hoạt động thường ngày.',
     audience: 'Bé đã có nền tảng Starters hoặc có thể nghe hiểu và trả lời các câu hỏi ngắn bằng tiếng Anh.',
@@ -26,7 +42,13 @@ export const programs = [
   },
   {
     slug: 'flyers', name: 'Flyers', color: '#875708',
-    exam: { name: 'A2 Flyers', level: 'A2', url: `${cambridge}/young-learners/paper/flyers/`, youngLearners: true },
+    exam: {
+      name: 'A2 Flyers', level: 'A2', url: `${cambridge}/young-learners/paper/flyers/`, youngLearners: true,
+      certificate: {
+        url: youngLearnerImage,
+        preview: 'young-learners', caption: 'Mẫu Flyers ở bên phải trong ảnh do Cambridge English công bố.',
+      },
+    },
     summary: 'Nối các câu để mô tả, kể chuyện và trao đổi thông tin quen thuộc.',
     introduction: 'Flyers hướng đến Cambridge English A2 Flyers, cấp cuối trong nhóm bài thi dành cho trẻ em. Bé luyện xử lý đoạn nghe và đọc dài hơn, đồng thời diễn đạt ý bằng các câu có liên kết.',
     audience: 'Bé đã có nền tảng Movers hoặc có thể dùng câu tiếng Anh đơn giản để kể và trao đổi thông tin.',
@@ -34,7 +56,14 @@ export const programs = [
   },
   {
     slug: 'ket', name: 'KET', color: '#6848a0',
-    exam: { name: 'A2 Key', level: 'A2', url: `${cambridge}/key/` },
+    exam: {
+      name: 'A2 Key', level: 'A2', url: `${cambridge}/key/`,
+      certificate: {
+        url: `${cambridgeFiles}/610842-a2-key-handbook-for-teachers.pdf#page=5`,
+        caption: 'Mẫu Key English Test ở cột bên phải, trang 5 của PDF A2 Key Handbook for teachers.',
+        preview: 'key',
+      },
+    },
     summary: 'Củng cố tiếng Anh A2 và làm quen với dạng bài Cambridge A2 Key.',
     introduction: 'KET là tên quen thuộc của Cambridge English A2 Key. Chương trình giúp học viên củng cố bốn kỹ năng ở mức A2 và luyện giao tiếp trong những tình huống cơ bản. A2 Key for Schools cùng cấp độ, với nội dung phù hợp hơn với lứa tuổi học sinh.',
     audience: 'Học viên có nền tảng tiếng Anh cơ bản và muốn chuẩn bị cho bài thi Cambridge cấp A2.',
@@ -42,7 +71,14 @@ export const programs = [
   },
   {
     slug: 'pet', name: 'PET', color: '#a33b28',
-    exam: { name: 'B1 Preliminary', level: 'B1', url: `${cambridge}/preliminary/` },
+    exam: {
+      name: 'B1 Preliminary', level: 'B1', url: `${cambridge}/preliminary/`,
+      certificate: {
+        url: `${cambridgeFiles}/168150-b1-preliminary-teachers-handbook.pdf#page=5`,
+        caption: 'Mẫu Preliminary English Test ở cột bên phải, trang 5 của PDF B1 Preliminary Handbook for teachers.',
+        preview: 'pet',
+      },
+    },
     summary: 'Phát triển tiếng Anh B1 và làm quen với bài thi Cambridge B1 Preliminary.',
     introduction: 'PET là tên quen thuộc của Cambridge English B1 Preliminary. Học viên tập diễn đạt rõ ràng hơn khi nói, viết và trao đổi ý kiến trong các chủ đề đời sống. B1 Preliminary for Schools cùng cấp độ, với chủ đề gần gũi hơn với học sinh.',
     audience: 'Học viên có nền tảng A2 và muốn tiến tới mức B1 hoặc chuẩn bị cho bài thi Cambridge B1 Preliminary.',

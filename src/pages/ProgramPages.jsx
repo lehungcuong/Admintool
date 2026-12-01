@@ -1,33 +1,50 @@
 import { useEffect, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { HiArrowLeft, HiArrowRight, HiOutlineAcademicCap, HiOutlineCheck, HiOutlineExternalLink, HiOutlineLogin, HiOutlinePrinter } from 'react-icons/hi';
+import { HiArrowLeft, HiArrowRight, HiOutlineAcademicCap, HiOutlineCheck, HiOutlineExternalLink, HiOutlineLogin } from 'react-icons/hi';
 import { useAuth } from '../contexts/AuthContext';
 import PublicPrograms from '../components/PublicPrograms';
 import logo from '../assets/home-logo.webp';
+import youngLearnerCertificates from '../assets/cambridge-young-learners-certificates.jpg';
+import moversCertificate from '../assets/cambridge-movers-certificate.png';
+import keyCertificate from '../assets/cambridge-a2-key-certificate.jpg';
+import preliminaryCertificate from '../assets/cambridge-b1-preliminary-certificate.jpg';
 import { programs } from '../utils/programs.js';
 import './Home.css';
 import './ProgramPages.css';
 
 const zalo = 'https://zalo.me/0964848934';
-const youngLearnerResults = 'https://www.cambridgeenglish.org/exams-and-tests/qualifications/results/young-learners/';
+const cambridgeResults = 'https://www.cambridgeenglish.org/exams-and-tests/qualifications/results/';
+const certificatePreviews = {
+  'young-learners': { src: youngLearnerCertificates, width: 960, height: 300, alt: 'Mẫu chứng chỉ Cambridge English Starters Digital và Flyers' },
+  movers: { src: moversCertificate, width: 328, height: 197, alt: 'Ba mẫu chứng chỉ Cambridge English với Movers ở giữa' },
+  key: { src: keyCertificate, width: 1008, height: 1432, alt: 'Mẫu chứng chỉ Cambridge English A2 Key' },
+  pet: { src: preliminaryCertificate, width: 1009, height: 1435, alt: 'Mẫu chứng chỉ Cambridge English B1 Preliminary' },
+};
 
-function Certificate({ name }) {
+function CambridgeCertificate({ exam }) {
+  const { certificate } = exam;
+  const preview = certificatePreviews[certificate.preview];
   return (
-    <figure className="program-certificate" aria-label={`Mẫu giấy chứng nhận hoàn thành khóa học ${name}`}>
-      <div className="program-certificate-inner">
-        <img src={logo} alt="" width="58" height="58" />
-        <p className="certificate-brand">Trung tâm Anh Ngữ Phúc Ngôn</p>
-        <p className="certificate-title">Giấy chứng nhận</p>
-        <p className="certificate-label">Mẫu tham khảo</p>
-        <p className="certificate-name">[Họ và tên học viên]</p>
-        <p>Đã hoàn thành chương trình tiếng Anh</p>
-        <p className="certificate-course">{name}</p>
-        <div className="certificate-signoff">
-          <span>Ngày hoàn thành</span>
-          <span>Đại diện trung tâm</span>
+    <section id="mau-chung-nhan" className="certificate-section" aria-labelledby="certificate-section-title">
+      <div className="certificate-section-header">
+        <h2 id="certificate-section-title">Mẫu chứng chỉ Cambridge English</h2>
+        <p>{exam.youngLearners
+          ? 'Chứng chỉ ghi số khiên cho từng phần thi. Thí sinh hoàn thành bài thi đều nhận được chứng chỉ Cambridge English.'
+          : 'Chứng chỉ thể hiện điểm tổng, điểm từng kỹ năng, xếp hạng và trình độ CEFR.'}</p>
+      </div>
+      <figure className="cambridge-certificate-preview" style={{ maxWidth: preview.height > preview.width ? 440 : preview.width }}>
+        <a href={certificate.url} target="_blank" rel="noreferrer">
+          <img {...preview} loading="lazy" />
+        </a>
+        <figcaption>{certificate.caption}</figcaption>
+      </figure>
+      <div className="certificate-source">
+        <div className="public-actions">
+          <a className="public-btn public-btn-outline" href={certificate.url} target="_blank" rel="noreferrer">Mở mẫu {exam.name} <HiOutlineExternalLink aria-hidden="true" /></a>
+          <a className="certificate-results-link" href={exam.youngLearners ? `${cambridgeResults}young-learners/` : cambridgeResults} target="_blank" rel="noreferrer">Cách đọc kết quả thi <HiOutlineExternalLink aria-hidden="true" /></a>
         </div>
       </div>
-    </figure>
+    </section>
   );
 }
 
@@ -42,7 +59,7 @@ function ProgramDetail({ program, next }) {
           <p className="program-detail-summary">{summary}</p>
           <div className="public-actions">
             <a className="public-btn public-btn-primary" href={zalo} target="_blank" rel="noreferrer">Hỏi lịch lớp {name} <HiArrowRight aria-hidden="true" /></a>
-            <a className="public-btn public-btn-outline" href="#mau-chung-nhan">Xem mẫu chứng nhận</a>
+            {exam && <a className="public-btn public-btn-outline" href="#mau-chung-nhan">Xem mẫu chứng chỉ</a>}
           </div>
         </div>
         <aside className="program-audience">
@@ -66,22 +83,7 @@ function ProgramDetail({ program, next }) {
         </section>
       </div>
 
-      <section id="mau-chung-nhan" className="certificate-section" aria-labelledby="certificate-section-title">
-        <div className="certificate-section-header">
-          <div>
-            <h2 id="certificate-section-title">Mẫu giấy chứng nhận</h2>
-            <p>Mẫu tham khảo của Phúc Ngôn dành cho học viên hoàn thành khóa {name}.</p>
-          </div>
-          <button type="button" className="public-btn public-btn-outline" onClick={() => window.print()}><HiOutlinePrinter aria-hidden="true" /> In / lưu PDF</button>
-        </div>
-        <Certificate name={name} />
-        {exam && <p className="certificate-source">
-          {exam.youngLearners
-            ? 'Thí sinh hoàn thành bài thi Cambridge sẽ nhận chứng chỉ Cambridge English. Kết quả được thể hiện bằng số khiên ở từng phần thi.'
-            : `Thông tin về kết quả và chứng chỉ kỳ thi ${exam.name} được Cambridge English công bố.`}{' '}
-          <a href={exam.youngLearners ? youngLearnerResults : exam.url} target="_blank" rel="noreferrer">Xem thông tin chính thức <HiOutlineExternalLink aria-hidden="true" /></a>
-        </p>}
-      </section>
+      {exam && <CambridgeCertificate exam={exam} />}
 
       <nav className="program-bottom-nav" aria-label="Khám phá chương trình">
         <Link to="/chuong-trinh"><HiArrowLeft aria-hidden="true" /> Tất cả chương trình</Link>

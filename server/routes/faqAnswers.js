@@ -15,7 +15,7 @@ const defaults = [
   {
     question: 'Starters, Movers và Flyers có phải chương trình Cambridge không?',
     aliases: ['Starters Movers Flyers có phải Cambridge không?', 'Starter Mover Flyer có phải Cambridge không?', 'Starters Movers Flyers thuộc chương trình nào?', 'Cambridge dành cho trẻ em gồm những cấp độ nào?'],
-    answer: 'Có. Pre A1 Starters, A1 Movers và A2 Flyers là ba kỳ thi Cambridge English dành cho trẻ em. Phúc Ngôn có trang giới thiệu và mẫu giấy chứng nhận hoàn thành khóa học cho từng chương trình.',
+    answer: 'Có. Pre A1 Starters, A1 Movers và A2 Flyers là ba kỳ thi Cambridge English dành cho trẻ em. Trang giới thiệu của từng chương trình có liên kết đến mẫu chứng chỉ do Cambridge English công bố.',
   },
   ...programs.map(({ slug, name, exam, introduction }) => ({
     question: `${name} là gì?`,
