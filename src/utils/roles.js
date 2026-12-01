@@ -30,7 +30,7 @@ export const ROLE_COLORS = {
 
 // Paths mỗi role được truy cập
 export const ROLE_PERMISSIONS = {
-  [ROLES.ADMIN]: ['/', '/students', '/classes', '/tuition'],
+  [ROLES.ADMIN]: ['/', '/students', '/classes', '/tuition', '/faqs'],
   [ROLES.TEACHER]: ['/', '/classes'],
   [ROLES.ACCOUNTANT]: ['/', '/tuition', '/students'],
   [ROLES.RECEPTIONIST]: ['/', '/students', '/classes'],

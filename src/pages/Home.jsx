@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import CenterChat from '../components/CenterChat';
 import { HiArrowRight, HiOutlineAcademicCap, HiOutlineBookOpen, HiOutlineCalendar, HiOutlineGift, HiOutlineLogin, HiOutlinePhone, HiOutlineSparkles } from 'react-icons/hi';
 import classroom from '../assets/home-classroom-1120.webp';
 import smallClassroom from '../assets/home-classroom-640.webp';
@@ -84,6 +85,7 @@ export default function Home() {
           <a href="tel:0964848934"><HiOutlinePhone aria-hidden="true" /> 0964 848 934</a>
         </div>
       </footer>
+      <CenterChat zalo={zalo} />
     </div>
   );
 }

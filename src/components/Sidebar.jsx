@@ -7,6 +7,7 @@ import {
   HiOutlineUserGroup, 
   HiOutlineAcademicCap, 
   HiOutlineCash,
+  HiOutlineChatAlt2,
   HiOutlineLogout,
   HiOutlineMenu,
   HiOutlineX,
@@ -18,6 +19,7 @@ const allNavItems = [
   { path: '/students', icon: HiOutlineUserGroup, label: 'Học sinh' },
   { path: '/classes', icon: HiOutlineAcademicCap, label: 'Lớp học' },
   { path: '/tuition', icon: HiOutlineCash, label: 'Học phí' },
+  { path: '/faqs', icon: HiOutlineChatAlt2, label: 'Hỏi đáp' },
 ];
 
 export default function Sidebar() {

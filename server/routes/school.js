@@ -1,6 +1,7 @@
 import { Router, urlencoded } from 'express';
 import studentsRoutes from './students.js';
 import paymentsRoutes from './payments.js';
+import { askFaq, manageFaqs } from './faqs.js';
 import { createCrudRoutes } from './crud.js';
 import { auth, requireRole, requireFinance } from '../middleware/auth.js';
 import Teacher from '../models/Teacher.js';
@@ -27,6 +28,7 @@ router.get('/payment-config', (_, res) => {
   });
 });
 
+router.use('/faq/ask', askFaq);
 router.use(auth);
 const manageClasses = requireRole('admin', 'teacher');
 const manageEnrollments = requireRole('admin', 'receptionist');
@@ -42,6 +44,7 @@ function prepareFee(input) {
   return input;
 }
 router.use('/students', studentsRoutes);
+router.use('/faqs', manageFaqs);
 router.use('/teachers', createCrudRoutes(Teacher, { readFilter: teachersInScope, write: requireRole('admin') }));
 router.use('/classes', createCrudRoutes(Class, { readFilter: classesInScope, write: requireRole('admin', 'teacher', 'receptionist') }));
 router.use('/payments', paymentsRoutes);

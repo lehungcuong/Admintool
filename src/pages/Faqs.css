@@ -1,0 +1,15 @@
+.faq-admin { max-width: 960px; }
+.faq-editor { margin-bottom: 16px; }
+.faq-editor h2 { margin-bottom: 12px; font-size: 1.125rem; }
+.faq-editor fieldset { display: grid; gap: 8px; min-width: 0; border: 0; }
+.faq-editor label { font-size: 0.875rem; font-weight: 700; }
+.faq-editor .form-input { margin-bottom: 6px; }
+.faq-editor textarea { resize: vertical; }
+.faq-publish { display: flex; gap: 8px; align-items: center; min-height: 34px; }
+.faq-publish input { accent-color: var(--brand); }
+.faq-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.faq-entry-list { display: grid; gap: 10px; }
+.faq-entry { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.faq-entry h3 { margin: 8px 0 4px; }
+.faq-entry p { color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.faq-entry .btn { flex: none; }

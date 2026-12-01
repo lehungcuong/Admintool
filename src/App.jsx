@@ -10,6 +10,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Students = lazy(() => import('./pages/Students'));
 const Classes = lazy(() => import('./pages/Classes'));
 const Tuition = lazy(() => import('./pages/Tuition'));
+const Faqs = lazy(() => import('./pages/Faqs'));
 
 function ProtectedRoute({ path, children }) {
   const { hasAccess } = useAuth();
@@ -55,6 +56,9 @@ function AppContent() {
           } />
           <Route path="/tuition" element={
             <ProtectedRoute path="/tuition"><Tuition /></ProtectedRoute>
+          } />
+          <Route path="/faqs" element={
+            <ProtectedRoute path="/faqs"><Faqs /></ProtectedRoute>
           } />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
