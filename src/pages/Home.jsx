@@ -1,18 +1,13 @@
 import { Link } from 'react-router-dom';
 import CenterChat from '../components/CenterChat';
-import { HiArrowRight, HiOutlineAcademicCap, HiOutlineBookOpen, HiOutlineCalendar, HiOutlineGift, HiOutlineLogin, HiOutlinePhone, HiOutlineSparkles } from 'react-icons/hi';
+import PublicPrograms from '../components/PublicPrograms';
+import { HiArrowRight, HiOutlineCalendar, HiOutlineGift, HiOutlineLogin, HiOutlinePhone } from 'react-icons/hi';
 import classroom from '../assets/home-classroom-1120.webp';
 import smallClassroom from '../assets/home-classroom-640.webp';
 import logo from '../assets/home-logo.webp';
 import './Home.css';
 
 const zalo = 'https://zalo.me/0964848934';
-const programs = [
-  { name: 'Pre-starter', icon: HiOutlineSparkles, summary: 'Làm quen với tiếng Anh qua từ vựng, âm thanh và những tình huống gần gũi.' },
-  { name: 'Starters · Movers · Flyers', icon: HiOutlineBookOpen, summary: 'Phát triển kỹ năng nghe, nói, đọc và viết theo từng cấp độ.' },
-  { name: 'KET', icon: HiOutlineAcademicCap, summary: 'Củng cố nền tảng và làm quen với các dạng bài Cambridge A2 Key.' },
-  { name: 'PET', icon: HiOutlineAcademicCap, summary: 'Phát triển kỹ năng tiếng Anh ở trình độ B1 và làm quen với bài thi Cambridge B1 Preliminary.' },
-];
 
 export default function Home() {
   return (
@@ -48,18 +43,7 @@ export default function Home() {
         <section id="chuong-trinh" className="public-programs" aria-labelledby="programs-title">
           <div className="public-container">
             <h2 id="programs-title">Chương trình tiếng Anh</h2>
-            <div className="public-program-grid">
-              {programs.map(({ name, icon, summary }) => {
-                const Icon = icon;
-                return (
-                  <article className="public-program" key={name}>
-                    <span className="public-icon"><Icon aria-hidden="true" /></span>
-                    <h3>{name}</h3>
-                    <p>{summary}</p>
-                  </article>
-                );
-              })}
-            </div>
+            <PublicPrograms />
           </div>
         </section>
 

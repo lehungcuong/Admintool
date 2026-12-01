@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './components/Toast';
 import Sidebar from './components/Sidebar';
 const Home = lazy(() => import('./pages/Home'));
+const ProgramPages = lazy(() => import('./pages/ProgramPages'));
 const Login = lazy(() => import('./pages/Login'));
 const StudentTuition = lazy(() => import('./pages/StudentTuition'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -23,6 +24,15 @@ function ProtectedRoute({ path, children }) {
 function AppContent() {
   const { user, isStudent } = useAuth();
   const location = useLocation();
+
+  if (matchPath('/chuong-trinh/*', location.pathname)) {
+    return (
+      <Routes>
+        <Route path="/chuong-trinh/:slug?" element={<ProgramPages />} />
+        <Route path="*" element={<Navigate to="/chuong-trinh" replace />} />
+      </Routes>
+    );
+  }
 
   // Chưa đăng nhập
   if (!user) {

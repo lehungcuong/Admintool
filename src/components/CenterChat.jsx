@@ -66,6 +66,7 @@ export default function CenterChat({ zalo, getStudentPaymentAnswer, onViewTuitio
                     {answer.action === 'contact' && <a href={zalo} target="_blank" rel="noreferrer">Nhắn Zalo cho cô My</a>}
                     {answer.action === 'login' && <Link to="/login">Đăng nhập xem học phí</Link>}
                     {answer.action === 'tuition' && <button type="button" className="center-chat-action" onClick={() => { dialog.current.close(); onViewTuition(); }}>Xem mục Học phí</button>}
+                    {answer.programSlug && <Link to={`/chuong-trinh/${encodeURIComponent(answer.programSlug)}`}>Xem chương trình và mẫu chứng nhận</Link>}
                   </div>
                 )}
               </div>

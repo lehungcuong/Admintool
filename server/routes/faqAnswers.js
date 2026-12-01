@@ -1,5 +1,6 @@
 import { normalizeSearchText } from '../../src/utils/text.js';
 import { studentPaymentIntent } from '../../src/utils/paymentQuestions.js';
+import { programs } from '../../src/utils/programs.js';
 import { selectFaqWithModel } from './faqModel.js';
 
 const fallback = { text: 'Mình chưa tìm thấy thông tin phù hợp. Phụ huynh có thể nhắn Zalo cho cô My để được giải đáp.', action: 'contact' };
@@ -8,19 +9,20 @@ const privatePayment = { text: 'Phụ huynh có thể xem số tiền còn phả
 const defaults = [
   {
     question: 'Trung tâm có những chương trình nào?',
-    aliases: ['Có những lớp nào?', 'Trung tâm dạy những lớp gì?', 'Chương trình tiếng Anh', 'Trung tâm đào tạo gì?', 'Trung tâm có khóa học nào?'],
-    answer: 'Phúc Ngôn có các chương trình Pre-starter, Starters, Movers, Flyers, KET và PET. Phụ huynh có thể nhắn Zalo cho cô My để được tư vấn chọn lớp.',
+    aliases: ['Có những lớp nào?', 'Trung tâm dạy những lớp gì?', 'Chương trình tiếng Anh', 'Trung tâm đào tạo gì?', 'Trung tâm có khóa học nào?', 'Cambridge có những cấp độ nào?'],
+    answer: 'Phúc Ngôn có các chương trình Pre-starter, Starters, Movers, Flyers, KET và PET. Pre-starter là bước làm quen của trung tâm. Starters, Movers và Flyers thuộc nhóm Cambridge English dành cho trẻ em. KET và PET hướng đến Cambridge A2 Key và B1 Preliminary.',
   },
   {
-    question: 'PET là gì?',
-    aliases: ['Giới thiệu lớp PET', 'Lớp PET học gì?', 'Có lớp PET không?', 'Trung tâm có lớp PET không?'],
-    answer: 'Chương trình PET phát triển kỹ năng tiếng Anh ở trình độ B1 và giúp học sinh làm quen với bài thi Cambridge B1 Preliminary.',
+    question: 'Starters, Movers và Flyers có phải chương trình Cambridge không?',
+    aliases: ['Starters Movers Flyers có phải Cambridge không?', 'Starter Mover Flyer có phải Cambridge không?', 'Starters Movers Flyers thuộc chương trình nào?', 'Cambridge dành cho trẻ em gồm những cấp độ nào?'],
+    answer: 'Có. Pre A1 Starters, A1 Movers và A2 Flyers là ba kỳ thi Cambridge English dành cho trẻ em. Phúc Ngôn có trang giới thiệu và mẫu giấy chứng nhận hoàn thành khóa học cho từng chương trình.',
   },
-  {
-    question: 'KET là gì?',
-    aliases: ['Giới thiệu lớp KET', 'Lớp KET học gì?', 'Có lớp KET không?', 'Trung tâm có lớp KET không?'],
-    answer: 'Chương trình KET củng cố nền tảng và giúp học sinh làm quen với các dạng bài Cambridge A2 Key.',
-  },
+  ...programs.map(({ slug, name, exam, introduction }) => ({
+    question: `${name} là gì?`,
+    aliases: [`Giới thiệu lớp ${name}`, `Lớp ${name} học gì?`, `Có lớp ${name} không?`, `Trung tâm có lớp ${name} không?`, ...(exam ? [`${name} có phải là chương trình Cambridge không?`, exam.name] : [])],
+    answer: introduction,
+    programSlug: slug,
+  })),
   {
     question: 'Liên hệ trung tâm thế nào?',
     aliases: ['Số điện thoại trung tâm', 'Hotline', 'Zalo cô My', 'Liên hệ trung tâm', 'Tư vấn đăng ký học'],
@@ -103,5 +105,5 @@ export async function answerFaq(question, published = [], oidcToken, report) {
     const shortlist = candidates.sort((first, second) => second.relevance - first.relevance).slice(0, 8).map(({ entry }) => entry);
     best = await selectFaqWithModel(question, shortlist, oidcToken, report);
   }
-  return best ? { text: best.answer, action: best.action ?? null } : fallback;
+  return best ? { text: best.answer, action: best.action ?? null, ...(best.programSlug ? { programSlug: best.programSlug } : {}) } : fallback;
 }
