@@ -54,8 +54,12 @@ export async function selectFaqWithModel(question, candidates, oidcToken, report
       }),
     });
     if (!response.ok) {
-      console.warn('FAQ AI Gateway status:', response.status);
-      report?.(`gateway-${response.status}`);
+      const failure = await response.json().catch(() => null);
+      const error = failure?.error;
+      const code = [error?.code, error?.type].find(value => typeof value === 'string' && /^[a-z][a-z0-9_-]{1,47}$/.test(value));
+      const status = `gateway-${response.status}${code ? `-${code}` : ''}`;
+      console.warn('FAQ AI Gateway status:', status);
+      report?.(status);
       return null;
     }
     const data = await response.json();
