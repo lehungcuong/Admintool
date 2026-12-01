@@ -1,17 +1,10 @@
 # React + Vite
 
-## AI local cho chatbot Phúc Ngôn
+## AI cho chatbot Phúc Ngôn
 
-API tra cứu FAQ dùng các câu trả lời đã công bố. Khi tra cứu chưa tìm thấy kết quả, Ollama có thể chọn một câu trả lời trong danh sách phù hợp. Nếu mô hình không chọn được hoặc quá thời gian chờ, chatbot gửi đường dẫn Zalo như bình thường.
+API tra cứu FAQ ưu tiên các câu trả lời đã công bố. Nếu tra cứu chưa khớp, Vercel AI Gateway gọi Gemini 2.5 Flash Lite để chọn một mục từ danh sách có sẵn. Nếu mô hình không chọn được, trả lỗi hoặc quá thời gian chờ, chatbot gửi đường dẫn Zalo.
 
-Để chạy cùng backend local, chạy `ollama pull qwen2.5:3b` và `ollama serve` nếu Ollama chưa chạy. Đặt các biến sau cho tiến trình backend:
-
-```dotenv
-FAQ_AI_URL=http://127.0.0.1:11434/api/chat
-FAQ_AI_MODEL=qwen2.5:3b
-```
-
-Trên Vercel, đặt `FAQ_AI_URL` thành endpoint HTTPS tương thích `/api/chat` của máy chủ mô hình và cấu hình `FAQ_AI_TOKEN` cho cả backend lẫn cổng xác thực. Giữ Ollama trên loopback và chỉ chuyển tiếp yêu cầu đã xác thực qua cổng đó. Để trống URL nếu chưa có máy chủ kết nối với Vercel. Không đưa token vào mã nguồn hoặc biến `VITE_*`.
+Trên Vercel, backend dùng token OIDC của lần gọi hàm. Có thể đặt `AI_GATEWAY_API_KEY` phía server nếu muốn xác thực bằng API key. Khi chạy local, có thể dùng API key hoặc `VERCEL_OIDC_TOKEN` do Vercel CLI cấp. Giữ thông tin xác thực ở backend, ngoài mã nguồn và các biến `VITE_*`. Khi chưa có thông tin xác thực, luồng tra cứu FAQ vẫn hoạt động.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

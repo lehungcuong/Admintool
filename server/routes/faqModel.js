@@ -1,21 +1,6 @@
 const MODEL_TIMEOUT_MS = 7000;
-
-function modelConfig() {
-  const { FAQ_AI_URL: url, FAQ_AI_MODEL: model, FAQ_AI_TOKEN: token } = process.env;
-  if (!url || !model) return null;
-
-  let endpoint;
-  try {
-    endpoint = new URL(url);
-  } catch {
-    return null;
-  }
-  const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
-  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash
-    || (endpoint.protocol !== 'https:' && !(isLocal && endpoint.protocol === 'http:'))
-    || (!isLocal && !token)) return null;
-  return { endpoint, model, token };
-}
+const GATEWAY_ENDPOINT = 'https://ai-gateway.vercel.sh/v1/chat/completions';
+const MODEL = 'google/gemini-2.5-flash-lite';
 
 const instructions = [
   'Bạn phân loại câu hỏi của phụ huynh cho Trung tâm Anh Ngữ Phúc Ngôn.',
@@ -26,9 +11,9 @@ const instructions = [
   'Chỉ trả về JSON có khóa id. Không viết câu trả lời cho phụ huynh.',
 ].join('\n');
 
-export async function selectFaqWithModel(question, candidates) {
-  const config = modelConfig();
-  if (!config || !candidates.length) return null;
+export async function selectFaqWithModel(question, candidates, oidcToken) {
+  const token = process.env.AI_GATEWAY_API_KEY || oidcToken || process.env.VERCEL_OIDC_TOKEN;
+  if (!token || !candidates.length) return null;
 
   const entries = candidates.map((entry, index) => ({
     id: index + 1,
@@ -37,30 +22,42 @@ export async function selectFaqWithModel(question, candidates) {
     answer: entry.answer.slice(0, 350),
   }));
   try {
-    const response = await fetch(config.endpoint, {
+    const response = await fetch(GATEWAY_ENDPOINT, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       headers: {
         'Content-Type': 'application/json',
-        ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}),
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        model: config.model,
+        model: MODEL,
         stream: false,
-        format: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
-        options: { temperature: 0, num_ctx: 4096, num_predict: 32 },
+        temperature: 0,
+        max_completion_tokens: 64,
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'faq_choice',
+            strict: true,
+            schema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'], additionalProperties: false },
+          },
+        },
         messages: [
           { role: 'system', content: instructions },
           { role: 'user', content: JSON.stringify({ question, entries }) },
         ],
       }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn('FAQ AI Gateway status:', response.status);
+      return null;
+    }
     const data = await response.json();
-    const { id } = JSON.parse(data.message?.content);
+    const { id } = JSON.parse(data.choices?.[0]?.message?.content);
     return Number.isInteger(id) && id >= 1 && id <= candidates.length ? candidates[id - 1] : null;
-  } catch {
+  } catch (err) {
+    console.warn('FAQ AI Gateway failed:', err.name);
     return null;
   }
 }
