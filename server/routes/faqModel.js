@@ -11,9 +11,13 @@ const instructions = [
   'Chỉ trả về JSON có khóa id. Không viết câu trả lời cho phụ huynh.',
 ].join('\n');
 
-export async function selectFaqWithModel(question, candidates, oidcToken) {
+export async function selectFaqWithModel(question, candidates, oidcToken, report) {
+  if (!candidates.length) return null;
   const token = process.env.AI_GATEWAY_API_KEY || oidcToken || process.env.VERCEL_OIDC_TOKEN;
-  if (!token || !candidates.length) return null;
+  if (!token) {
+    report?.('no-credentials');
+    return null;
+  }
 
   const entries = candidates.map((entry, index) => ({
     id: index + 1,
@@ -51,13 +55,17 @@ export async function selectFaqWithModel(question, candidates, oidcToken) {
     });
     if (!response.ok) {
       console.warn('FAQ AI Gateway status:', response.status);
+      report?.(`gateway-${response.status}`);
       return null;
     }
     const data = await response.json();
     const { id } = JSON.parse(data.choices?.[0]?.message?.content);
-    return Number.isInteger(id) && id >= 1 && id <= candidates.length ? candidates[id - 1] : null;
+    const match = Number.isInteger(id) && id >= 1 && id <= candidates.length ? candidates[id - 1] : null;
+    report?.(match ? 'matched' : 'no-match');
+    return match;
   } catch (err) {
     console.warn('FAQ AI Gateway failed:', err.name);
+    report?.(err.name === 'TimeoutError' ? 'timeout' : 'request-failed');
     return null;
   }
 }

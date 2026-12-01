@@ -82,7 +82,7 @@ function semanticRelevance(query, sample) {
   return [...query.words].filter(word => sample.words.has(word)).length;
 }
 
-export async function answerFaq(question, published = [], oidcToken) {
+export async function answerFaq(question, published = [], oidcToken, report) {
   if (isPersonalPaymentQuestion(question)) return privatePayment;
   const query = describe(question);
   let best;
@@ -101,7 +101,7 @@ export async function answerFaq(question, published = [], oidcToken) {
 
   if (!best && query.text) {
     const shortlist = candidates.sort((first, second) => second.relevance - first.relevance).slice(0, 8).map(({ entry }) => entry);
-    best = await selectFaqWithModel(question, shortlist, oidcToken);
+    best = await selectFaqWithModel(question, shortlist, oidcToken, report);
   }
   return best ? { text: best.answer, action: best.action ?? null } : fallback;
 }

@@ -31,7 +31,10 @@ askFaq.post('/', async (req, res) => {
     const published = isPersonalPaymentQuestion(question) ? [] : await Faq.find({ published: true })
       .select('question aliases answer').sort({ updatedAt: -1 }).lean();
     const oidcToken = process.env.VERCEL === '1' ? req.get('x-vercel-oidc-token') : undefined;
-    res.json(await answerFaq(question, published, oidcToken));
+    const answer = await answerFaq(question, published, oidcToken, status => {
+      res.set('Server-Timing', `faq-ai;desc="${status}"`);
+    });
+    res.json(answer);
   } catch (err) {
     console.error('Read public FAQs:', err.message);
     res.status(503).json({ error: 'Chưa thể tra cứu câu hỏi.' });
